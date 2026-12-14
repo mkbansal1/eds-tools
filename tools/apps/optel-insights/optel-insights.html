@@ -1,0 +1,251 @@
+<!--
+ Copyright 2026 Adobe Systems Incorporated
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>OpTel Insights</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<!-- Experience Workspace's shared styles (nx2): Adobe Clean and the Spectrum 2 tokens; the app's own after.
+     The form uses its components (sl-input, sl-select, sl-button), loaded by optel-insights.js -->
+<link rel="stylesheet" href="https://da.live/nx2/styles/styles.css">
+<link rel="stylesheet" href="optel-insights.css">
+<script type="module" src="optel-insights.js"></script>
+</head>
+<body>
+<main class="app">
+  <!-- the header: the tool, and its companion OpTel Explorer (a link with the site, period and key entered) -->
+  <div class="app-head">
+    <h1>OpTel Insights</h1>
+    <a class="explorer-link btn btn-small" href="https://tools.aem.live/tools/optel/oversight/explorer.html" target="_blank" rel="noopener">Open in OpTel Explorer<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/></svg><span class="visually-hidden"> (opens in a new tab)</span></a>
+  </div>
+  <p class="intro">Read a site's Operational Telemetry data and rank what to fix: missing pages, broken files, slow pages, redirects and errors.</p>
+
+  <form class="setup" novalidate>
+    <div class="fields">
+      <div class="field">
+        <div class="label-row">
+          <label for="site">Domain</label>
+          <span class="info">
+            <button type="button" class="info-btn" aria-label="About the domain" aria-describedby="tip-site" aria-expanded="false"></button>
+            <span class="tip" id="tip-site" role="tooltip">The site's live domain, the one visitors use, e.g. www.example.com (not its aem.page or aem.live address); with or without www both work.</span>
+          </span>
+        </div>
+        <sl-input class="field-control" id="site" name="site" type="text" inputmode="url" placeholder="www.example.com" autocomplete="url" spellcheck="false" autocapitalize="off" aria-label="Domain"></sl-input>
+      </div>
+      <div class="field">
+        <div class="label-row">
+          <label for="key">Domain key</label>
+          <span class="info">
+            <button type="button" class="info-btn" aria-label="About the domain key" aria-describedby="tip-key" aria-expanded="false"></button>
+            <span class="tip" id="tip-key" role="tooltip">The same key you use in OpTel Explorer; ask your site's admin if you don't have one (emigrationbrewing.com's data is open: its key is <code>open</code>). It goes only from your browser to the Operational Telemetry service and is never stored.</span>
+          </span>
+        </div>
+        <sl-input class="field-control" id="key" name="key" type="password" autocomplete="off" spellcheck="false" placeholder="Your site's domain key" aria-label="Domain key"></sl-input>
+      </div>
+      <div class="field field-small">
+        <label for="days">Period</label>
+        <sl-select class="field-control" id="days" name="days" value="30" aria-label="Period">
+          <option value="7">Last week</option>
+          <option value="15">Last 15 days</option>
+          <option value="30" selected>Last month</option>
+          <option value="90">Last 3 months</option>
+        </sl-select>
+      </div>
+      <sl-button class="find" type="submit">Find opportunities</sl-button>
+    </div>
+  </form>
+
+  <section class="progress" hidden aria-live="polite">
+    <span class="spinner" aria-hidden="true"></span>
+    <div class="progress-body">
+      <p class="progress-text">Starting…</p>
+      <div class="bar"><span></span></div>
+    </div>
+  </section>
+  <p class="error" role="alert" hidden></p>
+
+  <section class="results" hidden>
+    <!-- a thin bar at the top once the site summary scrolls away: the tool, the site and its key
+         numbers (a copy of what the page shows, so hidden from screen readers) -->
+    <div class="app-bar" aria-hidden="true">
+      <div class="app-bar-in">
+        <span class="app-bar-tool"><img src="icon.svg" alt="" width="20" height="20">OpTel Insights</span>
+        <span class="app-bar-site"><img class="app-bar-logo" alt="" width="18" height="18" hidden><strong class="app-bar-host"></strong><span class="app-bar-period"></span></span>
+        <span class="app-bar-facts"></span>
+      </div>
+    </div>
+    <!-- the site: its icon, name, period and Edit (opens the form), then its key numbers -->
+    <section class="brief-head" aria-label="Site summary">
+      <div class="site-line">
+        <h2 class="results-title"><img class="site-logo" alt="" width="28" height="28" hidden><span class="results-host"></span></h2>
+        <span class="site-period"></span>
+        <button type="button" class="btn btn-small" data-edit-setup aria-label="Edit the site or period">Edit</button>
+      </div>
+      <ul class="site-facts"></ul>
+      <p class="site-note" hidden></p>
+    </section>
+
+    <!-- two columns: the problem (ten visits) above what fixing it is worth (three numbers); then a
+         carousel of the impact areas, two tiles and a little of the third, with arrows on the
+         sides (a tile filters the list) -->
+    <section class="gains" aria-labelledby="gains-title" hidden>
+      <div class="gains-grid">
+        <div class="gains-left">
+          <div class="gains-problem">
+            <p class="visit-dots" role="img"></p>
+            <h3 id="gains-title" class="gains-headline"></h3>
+            <p class="gains-sub"></p>
+          </div>
+          <div class="gains-fix">
+            <h4 class="gains-eyebrow">If you fix them</h4>
+            <ul class="gains-kpis"></ul>
+          </div>
+        </div>
+        <section class="gains-by" aria-roledescription="carousel" aria-labelledby="gains-by-title">
+          <div class="gains-by-head">
+            <h4 class="gains-eyebrow" id="gains-by-title">Where fixing helps most <span class="gains-hint">pick one to see its issues</span></h4>
+          </div>
+          <div class="car-viewport">
+            <ul class="gains-areas"></ul>
+            <button type="button" class="car-btn car-prev" data-car="prev" aria-label="Previous areas" hidden><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button type="button" class="car-btn car-next" data-car="next" aria-label="Next areas" hidden><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
+        </section>
+      </div>
+      <p class="gains-note"></p>
+    </section>
+
+    <div class="workspace">
+      <!-- every filter in one panel, collapsible -->
+      <aside class="filters-panel" id="filters-panel" aria-labelledby="fp-title">
+        <div class="fp-head">
+          <h3 id="fp-title">Filters <span class="fp-active" hidden></span></h3>
+          <button type="button" class="fp-link fp-clear" data-clear-filters disabled><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Clear filters</button>
+        </div>
+        <section class="fp-group fp-fixed" aria-labelledby="fp-size-title">
+          <h4 class="fp-title" id="fp-size-title">Items per page</h4>
+          <div class="fp-sizes page-sizes" role="group" aria-labelledby="fp-size-title">
+            <button type="button" data-size="10" aria-pressed="false">10</button>
+            <button type="button" data-size="20" aria-pressed="true">20</button>
+            <button type="button" data-size="25" aria-pressed="false">25</button>
+            <button type="button" data-size="50" aria-pressed="false">50</button>
+            <button type="button" data-size="100" aria-pressed="false">100</button>
+          </div>
+        </section>
+        <!-- each filter folds: Impact area open at first, the others folded; a folded one shows its choice -->
+        <details class="fp-group" name="fp-groups" open>
+          <summary class="fp-summary"><span class="fp-title">Impact area</span><span class="fp-chosen" data-chosen="area"></span></summary>
+          <div class="fp-body"><div class="fp-options area-list" role="group" aria-label="Impact area"></div></div>
+        </details>
+        <details class="fp-group" name="fp-groups">
+          <summary class="fp-summary"><span class="fp-title">Priority</span><span class="fp-chosen" data-chosen="priority"></span></summary>
+          <div class="fp-body"><div class="fp-options prio-list" role="group" aria-label="Priority"></div></div>
+        </details>
+        <details class="fp-group" name="fp-groups">
+          <summary class="fp-summary"><span class="fp-title">Visitors</span><span class="fp-chosen" data-chosen="visitors"></span></summary>
+          <div class="fp-body">
+            <div class="segment-bar">
+              <label class="seg-pick">Device<select data-dim="device"></select></label>
+              <label class="seg-pick">Page type<select data-dim="type"></select></label>
+              <label class="seg-pick">Locale<select data-dim="locale"></select></label>
+            </div>
+            <div class="seg-actions">
+              <button type="button" class="fp-link" data-reset-seg hidden>Show all visitors</button>
+              <button type="button" class="fp-link fp-edit" data-edit-types><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>Edit page types</button>
+            </div>
+          </div>
+        </details>
+        <details class="fp-group" name="fp-groups">
+          <summary class="fp-summary"><span class="fp-title">Data</span><span class="fp-chosen" data-chosen="data"></span></summary>
+          <div class="fp-body"><label class="fp-check"><input type="checkbox" class="hide-thin"> Hide thin data (few samples)</label></div>
+        </details>
+      </aside>
+
+      <section class="brief-fix" aria-labelledby="fix-title">
+        <!-- stays at the top while the list scrolls: the heading and sort, the filter line, the column headings -->
+        <div class="fix-sticky">
+          <div class="brief-fix-head">
+            <div>
+              <h3 id="fix-title">What to fix <span class="fix-count"></span></h3>
+            </div>
+            <!-- a quick search in the list as filtered: titles, explanations, pages and addresses -->
+            <div class="fix-search" role="search">
+              <svg class="fix-search-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4L14 14"/></svg>
+              <label class="visually-hidden" for="fix-q">Search the issues</label>
+              <input type="search" id="fix-q" class="fix-search-input" placeholder="Search issues, pages or URLs" autocomplete="off" spellcheck="false">
+              <button type="button" class="fix-search-clear" aria-label="Clear the search" hidden><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            </div>
+            <div class="list-tools">
+              <label class="sort-pick">Sort by
+                <select class="sort-select">
+                  <option value="priority">Priority, high first</option>
+                  <option value="impact">Impact, biggest first</option>
+                  <option value="views">Visits affected, most first</option>
+                  <option value="az">Title, A–Z</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <p class="insights-filtered" hidden></p>
+          <div class="insights-head" aria-hidden="true">
+            <span>Impact area</span><span>Issue and next step</span><span>Priority</span><span class="insights-head-num">Visits affected</span><span></span>
+          </div>
+        </div>
+        <ol class="insights"></ol>
+        <button type="button" class="insights-more" hidden></button>
+      </section>
+    </div>
+
+
+  </section>
+
+  <dialog class="rules-dialog" aria-labelledby="rules-title">
+    <div class="err-head">
+      <div>
+        <h2 id="rules-title" class="rules-title">Page types</h2>
+        <p class="section-note">One rule per line, <code>Type: pattern</code>, where the pattern is a regular expression matched against the lower-case path. The first rule that matches wins; pages no rule matches are "Other".</p>
+      </div>
+    </div>
+    <div class="err-body">
+      <label class="visually-hidden" for="rules-text">Page-type rules</label>
+      <textarea id="rules-text" class="rules-text" rows="12" spellcheck="false"></textarea>
+      <p class="error rules-invalid" role="alert" hidden></p>
+    </div>
+    <div class="err-foot">
+      <sl-button class="primary outline" data-rules-default>Use the defaults</sl-button>
+      <sl-button class="primary outline" data-rules-cancel>Cancel</sl-button>
+      <sl-button data-rules-apply>Apply</sl-button>
+    </div>
+  </dialog>
+
+  <dialog class="err-dialog" aria-labelledby="err-title">
+    <div class="err-head">
+      <div>
+        <p class="err-eyebrow"></p>
+        <h2 id="err-title"></h2>
+      </div>
+      <button type="button" class="err-close" aria-label="Close">×</button>
+    </div>
+    <!-- focusable, so the keyboard can scroll a long popup -->
+    <div class="err-body" tabindex="0"></div>
+    <div class="err-foot"></div>
+  </dialog>
+</main>
+</body>
+</html>

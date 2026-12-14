@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="t">
+  <title id="t">OpTel Insights: a telemetry pulse that turns into rising bars</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#272B34"/>
+      <stop offset="1" stop-color="#1B1E24"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- faint chart grid and baseline -->
+  <g stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="3">
+    <line x1="88" y1="164" x2="424" y2="164"/>
+    <line x1="88" y1="236" x2="424" y2="236"/>
+    <line x1="88" y1="308" x2="424" y2="308"/>
+  </g>
+  <line x1="88" y1="388" x2="424" y2="388" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="4" stroke-linecap="round"/>
+  <!-- the gains: three rising bars -->
+  <rect x="268" y="268" width="40" height="120" rx="10" fill="#5B8CFF"/>
+  <rect x="326" y="210" width="40" height="178" rx="10" fill="#2FB5A8"/>
+  <rect x="384" y="140" width="40" height="248" rx="10" fill="#6CCF97"/>
+  <!-- the telemetry: a pulse of real visits, flowing into the bars -->
+  <path d="M88 308 H136 L160 236 L190 360 L214 268 L232 308 H252" fill="none" stroke="#F4F6FA" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="252" cy="308" r="13" fill="#F4F6FA"/>
+</svg>
