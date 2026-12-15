@@ -1,4 +1,26 @@
-// Google's PSI endpoint is stable, so it is a constant for this standalone page.
+/*
+ * Copyright 2026 Adobe Systems Incorporated
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/*
+ * Lighthouse Scores: the Experience Workspace app, opened at
+ * https://da.live/app/<org>/<repo>/tools/apps/lighthouse/lighthouse. It reads a list of page URLs
+ * (Excel, CSV or pasted), runs Google PageSpeed Insights for each in the browser with the user's
+ * own API key, shows the scores and builds an Excel report. No backend; nothing leaves the
+ * browser except the calls to Google.
+ */
+// Google's PSI endpoint is a fixed public API, so it is a constant.
 const PSI_ENDPOINT = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed';
 const CONCURRENCY = 2;
 // Pacing and retry values mirror the pagespeed-lighthouse CLI defaults.
@@ -8,7 +30,6 @@ const RETRY_BASE_MS = 1000;
 const RETRY_MAX_MS = 60000;
 const DOC_RETRIES = 2;
 const RETRY_PASS_WAITS_MS = [30000, 60000];
-const BUILD = 'build 2026-12-03d';
 const MODE_LABEL = { pairs: 'Live vs EDS', eds: 'EDS-only', source: 'Live-only' };
 const TRANSIENT_DOC_ERROR = /NOT_HTML|FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST/;
 const TIMEOUT_MS = 120000;
@@ -37,6 +58,33 @@ const sleep = (ms) => new Promise((resolve) => {
 });
 
 const resultKey = (strategy, url) => `${strategy}|${url}`;
+
+// The key lives in the tab's session storage. Inside a frame the browser can block storage, so
+// the tool then just keeps the key in the field.
+const KEY_STORE = 'lh-key';
+const session = {
+  get() {
+    try {
+      return sessionStorage.getItem(KEY_STORE) || '';
+    } catch (e) {
+      return '';
+    }
+  },
+  set(value) {
+    try {
+      sessionStorage.setItem(KEY_STORE, value);
+    } catch (e) {
+      // storage blocked: the key stays in the field only
+    }
+  },
+  clear() {
+    try {
+      sessionStorage.removeItem(KEY_STORE);
+    } catch (e) {
+      // storage blocked: nothing was stored
+    }
+  },
+};
 
 const failure = (fields) => ({ status: 'failed', timestamp: new Date().toISOString(), ...fields });
 
@@ -518,18 +566,23 @@ function seoNote(state, getResult) {
   }));
   if (!urls.size) return '';
   const n = urls.size;
-  return `Why is SEO lower? ${n} tested page${n === 1 ? ' is' : 's are'} on an Adobe preview address (aem.page / aem.live). These addresses deliberately ask Google not to show them in search results, so Lighthouse takes points off SEO (usually down to about 69). This is expected and is not a fault in the pages. It does not apply on the real production website address.`;
+  const fair = state.mode === 'pairs'
+    ? ' In a Live vs EDS comparison this makes the EDS pages look worse on SEO than they are: for a fair comparison, test the EDS pages on their production address.'
+    : '';
+  return `Why is SEO lower? ${n} tested page${n === 1 ? ' is' : 's are'} on an Adobe preview address (aem.page / aem.live). These addresses deliberately ask Google not to show them in search results, so Lighthouse takes points off SEO (usually down to about 69). This is expected and is not a fault in the pages. It does not apply on the real production website address.${fair}`;
 }
 
 async function downloadExcel(state) {
-  // The version query stops a stale cached copy of the Excel module from being used.
-  const excelUrl = new URL('./lighthouse-excel.js?v=20261203c', import.meta.url).href;
-  const { default: downloadWorkbook } = await import(excelUrl);
+  const { default: downloadWorkbook } = await import('./lighthouse-excel.js');
   const ExcelJS = await loadLib('ExcelJS', 'exceljs.min.js');
   const getResult = (strategy, url) => state.results[resultKey(strategy, url)];
   const comparison = state.mode === 'pairs' ? buildComparison(state, getResult) : null;
   await downloadWorkbook(ExcelJS, state, getResult, comparison, seoNote(state, getResult));
 }
+
+// The run's requests with no successful result: failed, or never started (Cancel).
+const unfinishedJobs = (state) => state.jobs
+  .filter((j) => state.results[resultKey(j.strategy, j.url)]?.status !== 'ok');
 
 function renderResults(container, state, onRetry) {
   container.textContent = '';
@@ -617,28 +670,49 @@ function renderResults(container, state, onRetry) {
     tabs.append(btn);
   });
 
+  const actions = el('div', 'actions');
+  const dlError = el('p', 'error');
+  dlError.setAttribute('role', 'alert');
+  dlError.hidden = true;
   const dl = el('button', 'primary', 'Download Excel');
   dl.type = 'button';
-  dl.addEventListener('click', () => downloadExcel(state));
+  dl.addEventListener('click', async () => {
+    dl.disabled = true;
+    dl.textContent = 'Preparing Excel…';
+    dlError.hidden = true;
+    try {
+      await downloadExcel(state);
+    } catch (e) {
+      dlError.textContent = `The Excel report could not be created (${e.message}). Check your connection and try again.`;
+      dlError.hidden = false;
+    } finally {
+      dl.disabled = false;
+      dl.textContent = 'Download Excel';
+    }
+  });
+  actions.append(dl);
+
+  // Failed requests, and those a Cancel stopped before they started, can be run again.
+  const unfinished = unfinishedJobs(state).length;
+  if (unfinished) {
+    const retry = el('button', 'secondary', `Retry ${unfinished} unfinished request${unfinished === 1 ? '' : 's'}`);
+    retry.type = 'button';
+    retry.title = 'Runs again the requests that failed or were skipped, and keeps the others';
+    retry.addEventListener('click', onRetry);
+    actions.append(retry);
+  }
 
   const note = seoNote(state, (s, u) => state.results[resultKey(s, u)]);
-  container.append(dl, tabs, tiles);
+  container.append(actions, dlError, tabs, tiles);
   if (note) container.append(el('p', 'seo-note', note));
   container.append(legend, tableWrap);
-  const failedCount = Object.values(state.results).filter((r) => r.status === 'failed').length;
-  if (failedCount) {
-    const retry = el('button', 'primary', `Retry ${failedCount} failed row(s)`);
-    retry.type = 'button';
-    retry.addEventListener('click', onRetry);
-    container.prepend(retry);
-  }
   draw();
 }
 
 function init(block) {
   block.textContent = '';
   const state = {
-    mode: '', pairs: [], strategies: [], results: {},
+    mode: '', pairs: [], strategies: [], jobs: [], results: {},
   };
   let controller = null;
 
@@ -692,7 +766,7 @@ function init(block) {
   key.type = 'password';
   key.id = 'lh-key';
   key.autocomplete = 'off';
-  key.value = sessionStorage.getItem('lh-key') || '';
+  key.value = session.get();
   keyLabel.htmlFor = 'lh-key';
   const clearKey = el('button', 'small', 'Clear key');
   clearKey.type = 'button';
@@ -702,14 +776,14 @@ function init(block) {
   keyActions.append(clearKey, clearNote);
   clearKey.addEventListener('click', () => {
     key.value = '';
-    sessionStorage.removeItem('lh-key');
+    session.clear();
     clearNote.textContent = 'Key removed from this tab.';
     key.focus();
   });
   key.addEventListener('input', () => {
     clearNote.textContent = '';
   });
-  const hint = el('p', 'hint', `Stored only in this browser tab and sent only to Google. Use a key restricted to the PageSpeed API. (${BUILD})`);
+  const hint = el('p', 'hint', 'Kept only in this browser tab and sent only to Google. Use a key restricted to the PageSpeed Insights API: like any key used in a browser, it can be seen in the browser\'s developer tools.');
 
   const strat = el('fieldset');
   strat.append(el('legend', '', 'Strategies'));
@@ -726,7 +800,7 @@ function init(block) {
 
   const info = el('p', 'info');
   info.setAttribute('aria-live', 'polite');
-  const start = el('button', 'primary', 'Run analysis');
+  const start = el('button', 'primary run', 'Run analysis');
   start.type = 'button';
   start.disabled = true;
   const cancel = el('button', 'secondary', 'Cancel');
@@ -757,13 +831,21 @@ function init(block) {
   );
   block.append(form, output);
 
+  // The list in the form; it becomes the run's list (state) only when a run starts, so editing
+  // the form during or after a run never mixes two lists.
+  const input = { mode: '', pairs: [], fileName: '' };
+  let running = false;
+  const canStart = () => !running && input.pairs.length > 0;
+
   const execute = async (jobs, apiKey, previous) => {
+    running = true;
     controller = new AbortController();
     start.disabled = true;
     cancel.hidden = false;
     progress.hidden = false;
     progress.max = jobs.length;
     progress.value = 0;
+    status.textContent = `Starting ${jobs.length} request${jobs.length === 1 ? '' : 's'}…`;
     output.textContent = '';
 
     const fresh = await runAll(jobs, apiKey, controller.signal, (d, t, note) => {
@@ -772,31 +854,39 @@ function init(block) {
     });
     state.results = { ...previous, ...fresh };
 
+    running = false;
     cancel.hidden = true;
     progress.hidden = true;
-    start.disabled = false;
+    start.disabled = !canStart();
     status.textContent = controller.signal.aborted ? 'Cancelled. Showing partial results.' : 'Done.';
-    const retryFailed = () => {
-      const failedJobs = Object.entries(state.results)
-        .filter(([, r]) => r.status === 'failed')
-        .map(([k]) => ({ strategy: k.split('|')[0], url: k.slice(k.indexOf('|') + 1) }));
-      execute(failedJobs, key.value.trim(), state.results);
+    const retryUnfinished = () => {
+      const retryKey = key.value.trim();
+      if (!retryKey) {
+        status.textContent = 'Enter an API key to retry.';
+        key.focus();
+        return;
+      }
+      if (running) return;
+      session.set(retryKey);
+      execute(unfinishedJobs(state), retryKey, state.results);
     };
-    renderResults(output, state, retryFailed);
+    renderResults(output, state, retryUnfinished);
   };
 
   const show = (parsed, name) => {
-    state.fileName = name;
-    state.mode = parsed.mode;
-    state.pairs = parsed.pairs;
+    input.fileName = name;
+    input.mode = parsed.mode;
+    input.pairs = parsed.pairs;
     info.textContent = parsed.pairs.length
       ? `Detected ${MODE_LABEL[parsed.mode]} mode, ${parsed.pairs.length} valid row(s).`
       : 'No valid URLs found.';
-    start.disabled = !parsed.pairs.length;
+    start.disabled = !canStart();
   };
 
   file.addEventListener('change', async () => {
+    input.pairs = [];
     start.disabled = true;
+    info.textContent = '';
     if (!file.files[0]) return;
     paste.value = '';
     try {
@@ -808,7 +898,7 @@ function init(block) {
 
   paste.addEventListener('input', () => {
     file.value = '';
-    state.pairs = [];
+    input.pairs = [];
     start.disabled = true;
     info.textContent = '';
     if (!paste.value.trim()) return;
@@ -820,24 +910,35 @@ function init(block) {
   });
 
   start.addEventListener('click', async () => {
+    if (!canStart()) return;
     const apiKey = key.value.trim();
     if (!apiKey) {
       status.textContent = 'Enter an API key.';
+      key.focus();
       return;
     }
-    state.strategies = boxes.filter((b) => b.checked).map((b) => b.value);
-    if (!state.strategies.length) {
+    const strategies = boxes.filter((b) => b.checked).map((b) => b.value);
+    if (!strategies.length) {
       status.textContent = 'Select at least one strategy.';
       return;
     }
-    sessionStorage.setItem('lh-key', apiKey);
+    session.set(apiKey);
 
-    const urls = [...new Set(state.pairs.flatMap((p) => [p.source, p.eds]).filter(Boolean))];
-    const jobs = urls.flatMap((url) => state.strategies.map((strategy) => ({ url, strategy })));
-    await execute(jobs, apiKey, {});
+    const urls = [...new Set(input.pairs.flatMap((p) => [p.source, p.eds]).filter(Boolean))];
+    Object.assign(state, {
+      mode: input.mode,
+      pairs: input.pairs,
+      fileName: input.fileName,
+      strategies,
+      jobs: urls.flatMap((url) => strategies.map((strategy) => ({ url, strategy }))),
+      results: {},
+    });
+    await execute(state.jobs, apiKey, {});
   });
 
   cancel.addEventListener('click', () => controller?.abort());
 }
 
+// Inside Experience Workspace (a frame) its own bar is above the app: a smaller top margin.
+document.documentElement.classList.toggle('in-frame', window.self !== window.top);
 init(document.getElementById('lhx'));

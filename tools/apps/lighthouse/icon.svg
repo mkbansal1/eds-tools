@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="t">
+  <title id="t">Lighthouse Scores: a score gauge above a list of pages</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#272B34"/>
+      <stop offset="1" stop-color="#1B1E24"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- the score bands: poor, average, good -->
+  <g fill="none" stroke-width="34">
+    <path d="M106 300 A150 150 0 0 1 172.1 175.6" stroke="#F0584A"/>
+    <path d="M185.6 167.5 A150 150 0 0 1 326.4 167.5" stroke="#F5A623"/>
+    <path d="M339.9 175.6 A150 150 0 0 1 406 300" stroke="#2FBF71"/>
+  </g>
+  <!-- the needle, in the good band -->
+  <line x1="256" y1="300" x2="340.3" y2="229.3" stroke="#F4F6FA" stroke-width="18" stroke-linecap="round"/>
+  <circle cx="256" cy="300" r="22" fill="#F4F6FA"/>
+  <!-- the list of pages, each scored -->
+  <g stroke-linecap="round" stroke-width="18">
+    <line x1="176" y1="378" x2="376" y2="378" stroke="#F4F6FA" stroke-opacity="0.85"/>
+    <line x1="176" y1="420" x2="336" y2="420" stroke="#F4F6FA" stroke-opacity="0.5"/>
+  </g>
+  <circle cx="140" cy="378" r="12" fill="#2FBF71"/>
+  <circle cx="140" cy="420" r="12" fill="#F5A623"/>
+</svg>
