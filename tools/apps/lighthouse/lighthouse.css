@@ -194,6 +194,9 @@ a { color: var(--s2-blue-900); }
   padding: 0 34px 0 10px;
 }
 
+/* the key as dots (a text field, so password managers leave the form alone) */
+.lhx .key-input .masked { -webkit-text-security: disc; }
+
 .lhx textarea:hover,
 .lhx .key-input input:hover { border-color: var(--s2-gray-400); }
 

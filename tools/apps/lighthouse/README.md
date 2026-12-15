@@ -133,7 +133,7 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 
 ## Your API key
 
-- The key is typed into a password field, kept only in this browser tab (gone when you close it)
+- The key is shown as dots and can't be copied back out. It is kept only in this browser tab (gone when you close it)
   and sent only to Google. The **×** inside the key field removes it at once.
 - Like any key used in a browser, it can be seen in the browser's developer tools. So:
   - restrict it to the **PageSpeed Insights API** in Google Cloud (API restriction);

@@ -170,6 +170,15 @@ blocks storage, it stays in the field only.
   buttons, accent `--s2-blue-900`). The nx2 components have no file upload or checkbox, and plain
   fields keep the form working if da.live's scripts can't load. The file input sits, visually
   hidden but focusable, inside the **Upload** label.
+- **No password field on the page** (Dec 2026, after Enter and the arrow keys stopped working in
+  the Pages box in the owner's Chrome): password managers treat the field before a password
+  field as a "username" field and attach a menu to it, which takes over Enter and the arrow keys.
+  So the API key is a text field shown as dots (`-webkit-text-security: disc`, class `masked`),
+  with copy and cut blocked like a password field; where a browser can't mask a text field it
+  stays `type="password"`. Both fields carry the opt-outs password managers respect
+  (`autocomplete="off"`, `data-1p-ignore`, `data-lpignore`, `data-bwignore`,
+  `data-form-type="other"`), and the box Grammarly's (`data-gramm`, `data-gramm_editor`,
+  `data-enable-grammarly`). Keep the page free of password fields.
 - **Status colours:** `--good`, `--warn`, `--bad` for borders, `--good-ink`, `--warn-ink`,
   `--bad-ink` for text on their tints (Spectrum 2 1100 shades, WCAG AA).
 - **Help popups** (`helpDialog`): an (i) button (`aria-haspopup="dialog"`, labelled with the

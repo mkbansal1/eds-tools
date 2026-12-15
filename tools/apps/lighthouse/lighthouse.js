@@ -866,6 +866,16 @@ function readyText(parsed) {
 
 const KEY_URL = 'https://developers.google.com/speed/docs/insights/v5/get-started';
 
+// Markers password managers and autofill respect (1Password, LastPass, Bitwarden, Dashlane):
+// these fields hold page addresses and an API key, not sign-in details.
+function ignoreAutofill(field) {
+  field.setAttribute('autocomplete', 'off');
+  field.setAttribute('data-1p-ignore', '');
+  field.setAttribute('data-lpignore', 'true');
+  field.setAttribute('data-bwignore', '');
+  field.setAttribute('data-form-type', 'other');
+}
+
 function init(block) {
   block.textContent = '';
   const state = {
@@ -942,6 +952,7 @@ function init(block) {
   paste.spellcheck = false;
   // addresses, not prose: keep writing assistants (e.g. Grammarly) out of the box
   ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly'].forEach((a) => paste.setAttribute(a, 'false'));
+  ignoreAutofill(paste);
   // The box grows with the list (CSS field-sizing); where that isn't supported, set its height.
   if (!CSS.supports('field-sizing', 'content')) {
     paste.addEventListener('input', () => {
@@ -987,9 +998,18 @@ function init(block) {
 
   const keyInput = el('div', 'key-input');
   const key = el('input');
-  key.type = 'password';
+  // A text field shown as dots where the browser can mask one: with no password field on the
+  // page, password managers don't attach to the form (their menus take over Enter and the arrow
+  // keys in the Pages box). Elsewhere it stays a password field.
+  key.type = CSS.supports('-webkit-text-security', 'disc') ? 'text' : 'password';
+  key.className = 'masked';
   key.id = 'lh-key';
   key.autocomplete = 'off';
+  key.spellcheck = false;
+  key.setAttribute('autocapitalize', 'off');
+  ignoreAutofill(key);
+  // as in a password field, the key can be pasted in but not copied out
+  ['copy', 'cut'].forEach((ev) => key.addEventListener(ev, (e) => e.preventDefault()));
   key.placeholder = 'Paste your API key';
   key.value = session.get();
   const clearKey = el('button', 'key-clear', '×');
