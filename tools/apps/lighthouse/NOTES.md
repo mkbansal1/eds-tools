@@ -35,27 +35,32 @@ tool, so results are comparable.
 
 ```
 tools/apps/lighthouse/
-  lighthouse.html             the page: heading, intro, "Which lists work", the app's container
-  icon.svg                    the icon (favicon, heading, Marketplace logo)
-  README.md                   user guide
-  NOTES.md                    this file
-  screenshots/                the README's images (see Testing)
-  assets/
-    lighthouse.js             form, file and paste parsing, API calls, scheduling and retries,
-                              results screen, Retry unfinished requests
-    lighthouse-excel.js       the Excel report (Dashboard, Results, Detailed Metrics, Comparison)
-    lighthouse.css            the app's styles, on Experience Workspace's shared styles
-    vendor/xlsx.full.min.js   SheetJS 0.20.3 (Apache 2.0): reads uploaded files
-    vendor/exceljs.min.js     ExcelJS 4.4.0 (MIT): writes the report
+  lighthouse.html        the page: heading, one-line intro, the app's container
+  lighthouse.js          form, list parsing, API calls, scheduling and retries, results screen,
+                         Retry unfinished requests
+  lighthouse.css         the app's styles, on Experience Workspace's shared styles
+  icon.svg               the icon (favicon, heading, Marketplace logo)
+  README.md              user guide
+  NOTES.md               this file
+  screenshots/           the README's images (see Testing)
+  scripts/
+    read-sheet.js        reads an uploaded .xlsx (first sheet) or .csv, with no library
+    excel.js             the Excel report (Dashboard, Results, Detailed Metrics, Comparison)
+  vendor/
+    exceljs.min.js       ExcelJS 4.4.0 (MIT): writes the report
 ```
 
 Every source file of ours starts with the Apache 2.0 licence header ("Copyright 2026 Adobe Systems
-Incorporated"), as `adobe-rnd/aem-apps` requires. Keep it on new files. The vendored libraries keep
-their own licence banners.
+Incorporated"), as `adobe-rnd/aem-apps` requires. Keep it on new files. ExcelJS keeps its own licence
+banner.
+
+The layout follows `adobe-rnd/aem-apps`: `<name>.html`, `<name>.js` and `<name>.css` at the top of
+the folder, helper modules in a named subfolder (`scripts/`), and the one library in `vendor/`.
 
 ## 3. How it works
 
-1. **Input:** a file (read with SheetJS, first sheet, row 1 = headers) or pasted text. The mode
+1. **Input:** a file (read by `scripts/read-sheet.js`, first sheet, first non-empty row =
+   headers) or pasted text. The mode
    comes from the columns (see the README's "Which lists work"): `pairs` (live and EDS), `eds` or
    `source`. Pasted text: one URL per line is `eds`, two per line is `pairs`, a mix is an error.
 2. **The list in the form vs the run's list:** the form's list (`input`) becomes the run's list
@@ -80,11 +85,22 @@ their own licence banners.
    field (it says so if it's empty).
 7. **Results:** `parseResult` keeps the four category scores (0 to 100), LCP, CLS, TBT, FCP,
    Speed Index, TTI, Max Potential FID, the `is-crawlable` audit and CrUX field data.
-8. **Excel:** on **Download Excel**, `lighthouse-excel.js` and ExcelJS load (the button shows
+8. **Excel:** on **Download Excel**, `scripts/excel.js` and ExcelJS load (the button shows
    "Preparing Excel…"); if that fails, a message says so and the button comes back.
 
-Both libraries (about 1.9 MB) load only when needed: SheetJS after a file is chosen, ExcelJS on
-**Download Excel**. The page itself stays light.
+**Reading files without a library** (`scripts/read-sheet.js`, Dec 2026, replacing SheetJS's
+950 KB): an `.xlsx` is a zip of XML files. The reader finds the zip's central directory,
+inflates the entries it needs with the browser's `DecompressionStream('deflate-raw')` (Chrome 103,
+Firefox 113, Safari 16.4), and reads `xl/workbook.xml` and its relationships (the first sheet's
+path), `xl/sharedStrings.xml` and the sheet with `DOMParser`. Cells: shared strings (`t="s"`),
+inline strings, rich text (phonetic hints left out), numbers; columns come from the cell
+references, so gaps keep their place. CSV: RFC 4180 quotes, a byte-order mark, and the delimiter
+of the first line (comma, semicolon or tab). Old `.xls` (BIFF) files are refused with a message
+to save as `.xlsx` or CSV. 5,000 rows read in about 0.2 s.
+
+ExcelJS (about 950 KB) loads only on **Download Excel**, so the page itself stays light. Writing
+the styled report ourselves (fills, conditional formatting, data bars, frozen panes) would be a
+large rewrite, so it stays.
 
 ## 4. Business rules
 
@@ -105,7 +121,7 @@ Both libraries (about 1.9 MB) load only when needed: SheetJS after a file is cho
 
 ## 5. Configuration
 
-Constants at the top of `assets/lighthouse.js` (no environment file: it's a static page):
+Constants at the top of `lighthouse.js` (no environment file: it's a static page):
 
 | Constant | Value | Meaning |
 |---|---|---|
@@ -126,9 +142,16 @@ blocks storage, it stays in the field only.
 - **Experience Workspace's shared styles** (`https://da.live/nx2/styles/styles.css`, linked
   first): Adobe Clean and the Spectrum 2 tokens (`--s2-*`). Our CSS comes after and sets
   `color-scheme: light`. Light only, as Experience Workspace is.
-- **Form fields are plain HTML** styled like Experience Workspace's components (32px controls,
-  8px radius; pill buttons, accent `--s2-blue-900`). The nx2 components have no file upload or
-  checkbox, and plain fields keep the form working if da.live's scripts can't load.
+- **Thin and compact** (Dec 2026, the owner's choice): a 24px heading and a one-line intro; the
+  form is one card: **Pages** (label, (i), **Upload Excel or CSV** on the right) over a 4-line
+  box, then one row with the API key ((i) and **Clear**), Mobile / Desktop and **Run analysis**.
+  Help lives in the (i) tips, not on the page. A 4px progress line. Results: Mobile / Desktop on
+  the left and the actions on the right on one line; tiles 22px numbers; table rows 13px with the
+  page's Live and EDS links on the same line. Body text 14px, small text 12px.
+- **Form fields are plain HTML** styled like Experience Workspace's components (8px radius; pill
+  buttons, accent `--s2-blue-900`). The nx2 components have no file upload or checkbox, and plain
+  fields keep the form working if da.live's scripts can't load. The file input sits, visually
+  hidden but focusable, inside the **Upload** label.
 - **Status colours:** `--good`, `--warn`, `--bad` for borders, `--good-ink`, `--warn-ink`,
   `--bad-ink` for text on their tints (Spectrum 2 1100 shades, WCAG AA).
 - **Inside Experience Workspace** (a frame) the page gets `html.in-frame` and a smaller top
@@ -156,6 +179,10 @@ blocks storage, it stays in the field only.
   `https://www.googleapis.com/pagespeedonline/…` with generated PageSpeed answers (scores,
   audits, `is-crawlable`), a delay, and an HTTP 400 for chosen URLs. Check:
   - mode detection for files and pasted text;
+  - the file reader: `.xlsx` files written by ExcelJS (shared and inline strings, rich text, a
+    hyperlink cell, a gap column, a second sheet that must be ignored), the tool's own report,
+    CSV with semicolons, quotes, a byte-order mark and blank lines, an `.xls` and a broken file
+    (their messages), and 5,000 rows;
   - a `pairs` run with one failing live page: tiles, Partial status, the SEO note with its fair
     comparison sentence;
   - **Download Excel** (the file downloads; with a broken `window.ExcelJS` the error message
@@ -186,7 +213,9 @@ Done (Dec 2026): moved to `tools/apps/lighthouse/` with `lighthouse.html`, Exper
 Workspace's shared styles, an icon, licence headers, a user guide with screenshots, and fixes
 (Retry covers cancelled and skipped requests; the form's list is separate from the run's; Retry
 asks for a missing key; Download Excel shows progress and errors; the status line resets when a
-run starts).
+run starts). Then the owner's decisions: the name stays **Lighthouse Scores**; the aem-apps file
+layout (no `assets/` folder); SheetJS replaced by `scripts/read-sheet.js` (`.xls` dropped),
+ExcelJS kept; the thin, compact screen.
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the

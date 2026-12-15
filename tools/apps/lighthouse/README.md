@@ -24,12 +24,13 @@ You need:
 
 ## How to use it
 
-1. **Give it the pages.** Upload an Excel (`.xlsx`, `.xls`) or CSV file, or paste the addresses.
-   The page says which kind of list it found and how many pages it can score.
-2. **Enter your API key.**
+1. **Give it the pages.** Paste the addresses into **Pages**, or click **Upload Excel or CSV**.
+   Under the box the page says which kind of list it found and how many pages it can score. The
+   **(i)** next to **Pages** sums up which lists work.
+2. **Enter your API key** on the row below.
 3. **Choose Mobile, Desktop or both** (both are ticked to start with).
-4. **Click Run analysis.** A progress bar shows how far it has got. **Cancel** stops the run and
-   keeps what is done.
+4. **Click Run analysis.** A thin progress line shows how far it has got. **Cancel** stops the run
+   and keeps what is done.
 5. **Read the results.** Switch between Mobile and Desktop above the score tiles.
 6. If some pages failed, or you cancelled, click **Retry N unfinished requests**: it runs only the
    pages that failed or didn't start, and keeps the rest.
@@ -59,6 +60,8 @@ https://www.example.com/products,https://main--mysite--myorg.aem.live/products
 ```
 
 - In a file, row 1 must be the header row, and only the first sheet of an Excel file is read.
+- Files: Excel `.xlsx` or CSV (separated by commas, semicolons or tabs). **Old `.xls` files
+  (Excel 97–2003) aren't read:** in Excel, save them as `.xlsx` or CSV first.
 - When pasting, put one address per line (scored as EDS pages), or two per line, live then EDS,
   separated by a tab, comma or space. A header line copied from Excel is ignored.
 - Rows without a valid `http://` or `https://` address are skipped. A page listed twice is
@@ -117,7 +120,7 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 ## Your API key
 
 - The key is typed into a password field, kept only in this browser tab (gone when you close it)
-  and sent only to Google. **Clear key** removes it at once.
+  and sent only to Google. **Clear**, next to the key, removes it at once.
 - Like any key used in a browser, it can be seen in the browser's developer tools. So:
   - restrict it to the **PageSpeed Insights API** in Google Cloud (API restriction);
   - where you can, also restrict it to the sites the tool is opened from (website restriction);
@@ -145,6 +148,8 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 | What you see | What to do |
 |---|---|
 | "No URL column found" | The header row is missing or named differently: use a name from [Which lists work](#which-lists-work). |
+| "Old .xls files aren't supported" | In Excel, choose **File > Save As** and save the list as `.xlsx` or CSV, then upload that. |
+| "This file could not be read" | The file isn't a real `.xlsx` (for example a renamed file): save it again from Excel as `.xlsx` or CSV. |
 | `NOT_HTML` on a page | A temporary answer from the site to Google. The tool retries; if it stays, click **Retry unfinished requests**. |
 | HTTP 400, "invalid URL" | The address is wrong or not public: open it in a private browser window. |
 | HTTP 403, "key invalid" | A wrong key, the PageSpeed Insights API not enabled for the key's project, or a website restriction that doesn't include this site. |

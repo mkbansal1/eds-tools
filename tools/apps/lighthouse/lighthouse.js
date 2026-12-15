@@ -20,6 +20,8 @@
  * own API key, shows the scores and builds an Excel report. No backend; nothing leaves the
  * browser except the calls to Google.
  */
+import readSheet from './scripts/read-sheet.js';
+
 // Google's PSI endpoint is a fixed public API, so it is a constant.
 const PSI_ENDPOINT = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed';
 const CONCURRENCY = 2;
@@ -139,8 +141,6 @@ async function loadLib(globalName, file) {
   return window[globalName];
 }
 
-const loadXlsx = () => loadLib('XLSX', 'xlsx.full.min.js');
-
 function isHttpUrl(v) {
   try {
     const u = new URL(v);
@@ -151,9 +151,7 @@ function isHttpUrl(v) {
 }
 
 async function parseFile(file) {
-  const XLSX = await loadXlsx();
-  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+  const rows = await readSheet(file);
   const headers = (rows[0] || []).map((h) => String(h).trim().toLowerCase());
   const find = (aliases) => headers.findIndex((h) => aliases.includes(h));
   const s = find(SRC_ALIASES);
@@ -177,7 +175,7 @@ async function parseFile(file) {
     const pairs = data.map((r) => ({ source: clean(r[s]) })).filter((p) => isHttpUrl(p.source));
     return { mode: 'source', pairs };
   }
-  throw new Error('No URL column found. Name it "EDS URL", "Source URL" or "URL" (see the description above).');
+  throw new Error('No URL column found. Name a column "EDS URL", "Source URL" or "URL" (see the (i) next to Pages).');
 }
 
 // One URL per line is read as EDS; two per line as Source then EDS.
@@ -567,13 +565,13 @@ function seoNote(state, getResult) {
   if (!urls.size) return '';
   const n = urls.size;
   const fair = state.mode === 'pairs'
-    ? ' In a Live vs EDS comparison this makes the EDS pages look worse on SEO than they are: for a fair comparison, test the EDS pages on their production address.'
+    ? ' For a fair Live vs EDS comparison, test the EDS pages on their production address.'
     : '';
-  return `Why is SEO lower? ${n} tested page${n === 1 ? ' is' : 's are'} on an Adobe preview address (aem.page / aem.live). These addresses deliberately ask Google not to show them in search results, so Lighthouse takes points off SEO (usually down to about 69). This is expected and is not a fault in the pages. It does not apply on the real production website address.${fair}`;
+  return `Why is SEO lower? ${n} page${n === 1 ? ' is' : 's are'} on aem.page / aem.live, which ask Google not to list them, so Lighthouse lowers SEO (to about 69). That's expected, not a fault, and doesn't happen on the production address.${fair}`;
 }
 
 async function downloadExcel(state) {
-  const { default: downloadWorkbook } = await import('./lighthouse-excel.js');
+  const { default: downloadWorkbook } = await import('./scripts/excel.js');
   const ExcelJS = await loadLib('ExcelJS', 'exceljs.min.js');
   const getResult = (strategy, url) => state.results[resultKey(strategy, url)];
   const comparison = state.mode === 'pairs' ? buildComparison(state, getResult) : null;
@@ -659,7 +657,7 @@ function renderResults(container, state, onRetry) {
   };
 
   strategies.forEach((s) => {
-    const btn = el('button', 'tab', s === 'mobile' ? 'Mobile' : 'Desktop');
+    const btn = el('button', 'tab small', s === 'mobile' ? 'Mobile' : 'Desktop');
     btn.type = 'button';
     btn.setAttribute('aria-pressed', s === active);
     btn.addEventListener('click', () => {
@@ -674,7 +672,7 @@ function renderResults(container, state, onRetry) {
   const dlError = el('p', 'error');
   dlError.setAttribute('role', 'alert');
   dlError.hidden = true;
-  const dl = el('button', 'primary', 'Download Excel');
+  const dl = el('button', 'primary small', 'Download Excel');
   dl.type = 'button';
   dl.addEventListener('click', async () => {
     dl.disabled = true;
@@ -695,18 +693,44 @@ function renderResults(container, state, onRetry) {
   // Failed requests, and those a Cancel stopped before they started, can be run again.
   const unfinished = unfinishedJobs(state).length;
   if (unfinished) {
-    const retry = el('button', 'secondary', `Retry ${unfinished} unfinished request${unfinished === 1 ? '' : 's'}`);
+    const retry = el('button', 'secondary small', `Retry ${unfinished} unfinished request${unfinished === 1 ? '' : 's'}`);
     retry.type = 'button';
     retry.title = 'Runs again the requests that failed or were skipped, and keeps the others';
     retry.addEventListener('click', onRetry);
     actions.append(retry);
   }
 
+  const toolbar = el('div', 'toolbar');
+  toolbar.append(tabs, actions);
   const note = seoNote(state, (s, u) => state.results[resultKey(s, u)]);
-  container.append(actions, dlError, tabs, tiles);
+  container.append(toolbar, dlError, tiles);
   if (note) container.append(el('p', 'seo-note', note));
   container.append(legend, tableWrap);
   draw();
+}
+
+// An (i) button and the short help it opens below the row.
+function infoToggle(id, label, items) {
+  const btn = el('button', 'info-btn', 'i');
+  btn.type = 'button';
+  btn.setAttribute('aria-label', label);
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-controls', id);
+  const panel = el('div', 'info-panel');
+  panel.id = id;
+  panel.hidden = true;
+  const list = el('ul');
+  items.forEach((item) => {
+    const li = el('li');
+    li.append(item);
+    list.append(li);
+  });
+  panel.append(list);
+  btn.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    btn.setAttribute('aria-expanded', String(!panel.hidden));
+  });
+  return [btn, panel];
 }
 
 function init(block) {
@@ -718,75 +742,60 @@ function init(block) {
 
   const form = el('div', 'form');
 
-  const fileLabel = el('label', '', 'Excel or CSV file with URLs');
-  const file = el('input');
-  file.type = 'file';
-  file.accept = '.xlsx,.xls,.csv';
-  file.id = 'lh-file';
-  fileLabel.htmlFor = 'lh-file';
-
-  const fileHelpBtn = el('button', 'info-btn', 'i');
-  fileHelpBtn.type = 'button';
-  fileHelpBtn.setAttribute('aria-label', 'Which files can I upload?');
-  fileHelpBtn.setAttribute('aria-expanded', 'false');
-  fileHelpBtn.setAttribute('aria-controls', 'lh-file-help');
-  const fileHelp = el('div', 'info-panel');
-  fileHelp.id = 'lh-file-help';
-  fileHelp.hidden = true;
-  const helpList = el('ul');
-  [
-    'Excel: an .xlsx or .xls workbook. Only the first sheet is read.',
-    'CSV: a .csv text file with comma-separated values. In Excel: File > Save As > CSV.',
-    'Row 1 must be a header row with a URL column, such as "EDS URL" or "Source URL".',
-  ].forEach((t) => helpList.append(el('li', '', t)));
-  fileHelp.append(helpList);
-  fileHelpBtn.addEventListener('click', () => {
-    fileHelp.hidden = !fileHelp.hidden;
-    fileHelpBtn.setAttribute('aria-expanded', String(!fileHelp.hidden));
-  });
-  const fileRow = el('div', 'label-row');
-  fileRow.append(fileLabel, fileHelpBtn);
-
-  const pasteLabel = el('label', '', 'Or paste URLs');
+  // Pages: the box to paste into, and Upload beside its label
+  const pagesHead = el('div', 'field-head');
+  const pasteLabel = el('label', '', 'Pages');
   pasteLabel.htmlFor = 'lh-paste';
+  const [listBtn, listPanel] = infoToggle('lh-list-help', 'Which lists work?', [
+    'Paste one page address per line, or two per line (live, then EDS) separated by a tab, comma or space. Single addresses are scored as EDS pages.',
+    'Or upload an Excel (.xlsx) or CSV file. Row 1 must be a header row; only the first sheet is read.',
+    'Columns: "Source URL" (or "Live URL") and "EDS URL" (or "AEM URL") to compare; one "EDS URL" or "URL" column for EDS pages; one "Source URL" column for live pages.',
+    'Pages must be public: Google loads them itself.',
+  ]);
+  const upload = el('label', 'upload');
+  const file = el('input', 'visually-hidden');
+  file.type = 'file';
+  file.accept = '.xlsx,.csv';
+  file.id = 'lh-file';
+  upload.append(file, el('span', '', 'Upload Excel or CSV'));
+  const fileName = el('span', 'file-name');
+  pagesHead.append(pasteLabel, listBtn, el('span', 'spacer'), fileName, upload);
+
   const paste = el('textarea');
   paste.id = 'lh-paste';
-  paste.rows = 5;
-  paste.placeholder = 'One URL per line, or Source URL and EDS URL on the same line';
+  paste.rows = 4;
+  paste.placeholder = 'https://www.example.com/page  https://main--site--org.aem.live/page';
   paste.spellcheck = false;
+  const info = el('p', 'info');
+  info.setAttribute('aria-live', 'polite');
 
-  const keyLabel = el('label', '', 'Google PageSpeed API key');
-  const keyLink = el('a', 'key-link', 'Get an API key');
-  keyLink.href = 'https://developers.google.com/speed/docs/insights/v5/get-started';
-  keyLink.target = '_blank';
-  keyLink.rel = 'noopener';
-  const keyRow = el('div', 'label-row');
-  keyRow.append(keyLabel, keyLink);
+  // one row: the key, the strategies and Run
+  const controls = el('div', 'controls');
+  const keyField = el('div', 'key-field');
+  const keyLabel = el('label', '', 'API key');
+  keyLabel.htmlFor = 'lh-key';
   const key = el('input');
   key.type = 'password';
   key.id = 'lh-key';
   key.autocomplete = 'off';
+  key.placeholder = 'Google PageSpeed Insights API key';
   key.value = session.get();
-  keyLabel.htmlFor = 'lh-key';
-  const clearKey = el('button', 'small', 'Clear key');
+  const clearKey = el('button', 'quiet small', 'Clear');
   clearKey.type = 'button';
-  const clearNote = el('span', 'note');
-  clearNote.setAttribute('aria-live', 'polite');
-  const keyActions = el('div', 'key-actions');
-  keyActions.append(clearKey, clearNote);
-  clearKey.addEventListener('click', () => {
-    key.value = '';
-    session.clear();
-    clearNote.textContent = 'Key removed from this tab.';
-    key.focus();
-  });
-  key.addEventListener('input', () => {
-    clearNote.textContent = '';
-  });
-  const hint = el('p', 'hint', 'Kept only in this browser tab and sent only to Google. Use a key restricted to the PageSpeed Insights API: like any key used in a browser, it can be seen in the browser\'s developer tools.');
+  clearKey.setAttribute('aria-label', 'Clear the API key');
+  const keyLink = el('a', '', 'Get an API key');
+  keyLink.href = 'https://developers.google.com/speed/docs/insights/v5/get-started';
+  keyLink.target = '_blank';
+  keyLink.rel = 'noopener';
+  const [keyBtn, keyPanel] = infoToggle('lh-key-help', 'About the API key', [
+    'Kept only in this browser tab and sent only to Google.',
+    'Restrict it to the PageSpeed Insights API: like any key used in a browser, it can be seen in the browser\'s developer tools.',
+    keyLink,
+  ]);
+  keyField.append(keyLabel, keyBtn, key, clearKey);
 
   const strat = el('fieldset');
-  strat.append(el('legend', '', 'Strategies'));
+  strat.append(el('legend', 'visually-hidden', 'Strategies'));
   const boxes = ['mobile', 'desktop'].map((s) => {
     const l = el('label', 'check');
     const c = el('input');
@@ -798,37 +807,28 @@ function init(block) {
     return c;
   });
 
-  const info = el('p', 'info');
-  info.setAttribute('aria-live', 'polite');
   const start = el('button', 'primary run', 'Run analysis');
   start.type = 'button';
   start.disabled = true;
   const cancel = el('button', 'secondary', 'Cancel');
   cancel.type = 'button';
   cancel.hidden = true;
+  controls.append(keyField, strat, start, cancel);
+
   const progress = el('progress');
   progress.hidden = true;
   const status = el('p', 'status');
   status.setAttribute('aria-live', 'polite');
   const output = el('div', 'output');
 
-  form.append(
-    fileRow,
-    fileHelp,
-    file,
-    pasteLabel,
-    paste,
-    info,
-    keyRow,
-    key,
-    keyActions,
-    hint,
-    strat,
-    start,
-    cancel,
-    progress,
-    status,
-  );
+  clearKey.addEventListener('click', () => {
+    key.value = '';
+    session.clear();
+    status.textContent = 'Key removed from this tab.';
+    key.focus();
+  });
+
+  form.append(pagesHead, listPanel, paste, info, controls, keyPanel, progress, status);
   block.append(form, output);
 
   // The list in the form; it becomes the run's list (state) only when a run starts, so editing
@@ -878,8 +878,8 @@ function init(block) {
     input.mode = parsed.mode;
     input.pairs = parsed.pairs;
     info.textContent = parsed.pairs.length
-      ? `Detected ${MODE_LABEL[parsed.mode]} mode, ${parsed.pairs.length} valid row(s).`
-      : 'No valid URLs found.';
+      ? `${MODE_LABEL[parsed.mode]}: ${parsed.pairs.length} ${parsed.mode === 'pairs' ? 'page pair' : 'page'}${parsed.pairs.length === 1 ? '' : 's'}`
+      : 'No valid page addresses found.';
     start.disabled = !canStart();
   };
 
@@ -887,6 +887,7 @@ function init(block) {
     input.pairs = [];
     start.disabled = true;
     info.textContent = '';
+    fileName.textContent = file.files[0]?.name || '';
     if (!file.files[0]) return;
     paste.value = '';
     try {
@@ -898,6 +899,7 @@ function init(block) {
 
   paste.addEventListener('input', () => {
     file.value = '';
+    fileName.textContent = '';
     input.pairs = [];
     start.disabled = true;
     info.textContent = '';

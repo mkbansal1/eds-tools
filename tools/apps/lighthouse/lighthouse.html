@@ -24,29 +24,16 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <!-- Experience Workspace's shared styles (nx2): Adobe Clean and the Spectrum 2 tokens; the app's own after -->
 <link rel="stylesheet" href="https://da.live/nx2/styles/styles.css">
-<link rel="stylesheet" href="assets/lighthouse.css">
-<script type="module" src="assets/lighthouse.js"></script>
+<link rel="stylesheet" href="lighthouse.css">
+<script type="module" src="lighthouse.js"></script>
 </head>
 <body>
 <main class="app">
   <div class="app-head">
-    <img class="app-icon" src="icon.svg" alt="" width="40" height="40">
+    <img class="app-icon" src="icon.svg" alt="" width="28" height="28">
     <h1>Lighthouse Scores</h1>
   </div>
-  <p class="intro">Get Performance, Accessibility, Best Practices, SEO and Core Web Vitals scores for Mobile and Desktop, for a whole list of pages at once. Compare a site's live pages with their Edge Delivery Services versions, and download the results as an Excel report.</p>
-
-  <details class="rules">
-    <summary>Which lists work</summary>
-    <p>Upload an Excel or CSV file, or paste the page addresses. The tool reads the columns by their names:</p>
-    <ul>
-      <li><strong>Live and EDS pages, compared:</strong> two columns named <em>Source URL</em> (or <em>Live URL</em>) and <em>EDS URL</em> (or <em>AEM URL</em>).</li>
-      <li><strong>EDS pages only:</strong> one column named <em>EDS URL</em> (or <em>AEM URL</em>, or just <em>URL</em>).</li>
-      <li><strong>Live pages only:</strong> one column named <em>Source URL</em> (or <em>Live URL</em>).</li>
-      <li>Row 1 must be the header row. Only the first sheet of an Excel file is read.</li>
-      <li>When pasting, put one address per line, or two per line (live, then EDS) separated by a tab, comma or space. Single pasted addresses are treated as EDS pages.</li>
-      <li>Pages must be public: Google loads them itself, so pages behind a sign-in can't be scored.</li>
-    </ul>
-  </details>
+  <p class="intro">Lighthouse scores and Core Web Vitals for many pages at once, on Mobile and Desktop. Compare live pages with their EDS versions and download an Excel report.</p>
 
   <div class="lhx" id="lhx"></div>
 </main>
