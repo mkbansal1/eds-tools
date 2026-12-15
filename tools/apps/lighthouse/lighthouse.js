@@ -32,7 +32,6 @@ const RETRY_BASE_MS = 1000;
 const RETRY_MAX_MS = 60000;
 const DOC_RETRIES = 2;
 const RETRY_PASS_WAITS_MS = [30000, 60000];
-const MODE_LABEL = { pairs: 'Live vs EDS', eds: 'EDS-only', source: 'Live-only' };
 const TRANSIENT_DOC_ERROR = /NOT_HTML|FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST/;
 const TIMEOUT_MS = 120000;
 
@@ -643,7 +642,7 @@ function renderResults(container, state, onRetry) {
       const res = state.results[resultKey(active, url)];
       const tr = el('tr');
       const td = el('td');
-      td.append(el('strong', '', `${primary} `), link(url, url));
+      td.append(link(url, url));
       tr.append(td);
       SCORE_KEYS.forEach(([k]) => {
         const c = el('td');
@@ -651,7 +650,10 @@ function renderResults(container, state, onRetry) {
         tr.append(c);
       });
       METRIC_KEYS.forEach(([k]) => tr.append(el('td', '', res?.metrics?.[k] ?? '')));
-      tr.append(el('td', '', res?.status === 'failed' ? `Failed: ${res.error}` : (res?.status || 'skipped')));
+      let status = 'Not run';
+      if (res?.status === 'ok') status = 'Scored';
+      else if (res?.status === 'failed') status = `Failed: ${res.error}`;
+      tr.append(el('td', `status-cell ${res?.status || 'skipped'}`, status));
       body.append(tr);
     });
     table.append(thead, body);
@@ -724,26 +726,49 @@ function renderResults(container, state, onRetry) {
   draw();
 }
 
-// Help popups: an (i) button opens a modal dialog. Esc, Close or a click outside closes it;
+// Help popups: an (i) button opens a modal dialog with a header (icon, title, summary), the
+// help, and a footer with the main action and Close. Esc, Close or a click outside closes it;
 // focus then returns to the button.
 const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
+const ICONS = {
+  pages: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M7 5h9M7 10h9M7 15h9"/><circle cx="3.5" cy="5" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="15" r="1" fill="currentColor" stroke="none"/></svg>',
+  key: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="13.5" r="3.5"/><path d="M9 11l7.5-7.5M14 6l2 2M12 8l1.5 1.5"/></svg>',
+};
 
-function helpDialog(id, title, content) {
+function helpDialog(id, {
+  title, summary, icon, body, action,
+}) {
   const dialog = el('dialog', 'lhx-dialog');
   dialog.id = id;
   dialog.setAttribute('closedby', 'any');
   dialog.setAttribute('aria-labelledby', `${id}-title`);
+  dialog.setAttribute('aria-describedby', `${id}-summary`);
+
   const head = el('div', 'lhx-dialog-head');
+  const iconEl = el('span', 'lhx-dialog-icon');
+  iconEl.innerHTML = ICONS[icon];
+  const heading = el('div', 'lhx-dialog-heading');
   const h = el('h2', '', title);
   h.id = `${id}-title`;
-  const close = el('button', 'lhx-dialog-close', '×');
+  const sum = el('p', '', summary);
+  sum.id = `${id}-summary`;
+  heading.append(h, sum);
+  const x = el('button', 'lhx-dialog-x', '×');
+  x.type = 'button';
+  x.setAttribute('aria-label', 'Close');
+  x.addEventListener('click', () => dialog.close());
+  head.append(iconEl, heading, x);
+
+  const content = el('div', 'lhx-dialog-body');
+  content.append(...body);
+
+  const foot = el('div', 'lhx-dialog-foot');
+  const close = el('button', 'lhx-btn', 'Close');
   close.type = 'button';
-  close.setAttribute('aria-label', 'Close');
   close.addEventListener('click', () => dialog.close());
-  head.append(h, close);
-  const body = el('div', 'lhx-dialog-body');
-  body.append(...content);
-  dialog.append(head, body);
+  foot.append(close, action);
+
+  dialog.append(head, content, foot);
   // Safari doesn't support closedby yet: close on a click on the backdrop.
   if (!supportsClosedBy) {
     dialog.addEventListener('click', (ev) => {
@@ -764,35 +789,82 @@ function helpDialog(id, title, content) {
   return btn;
 }
 
-// Building blocks for the help text
+// Building blocks for the help
 const para = (...parts) => {
   const e = el('p');
   e.append(...parts);
   return e;
 };
-const list = (items) => {
-  const ul = el('ul');
-  items.forEach((parts) => {
-    const li = el('li');
-    li.append(...[].concat(parts));
-    ul.append(li);
-  });
-  return ul;
-};
 const code = (text) => el('code', '', text);
-const example = (text) => {
+const section = (title, ...nodes) => {
+  const e = el('section', 'lhx-section');
+  e.append(el('h3', '', title), ...nodes);
+  return e;
+};
+// An example: a label, then one address (or pair) per line, never wrapped.
+const example = (label, lines) => {
+  const e = el('figure', 'lhx-example');
+  e.append(el('figcaption', '', label));
   const pre = el('pre');
-  pre.append(el('code', '', text));
-  return pre;
+  pre.append(el('code', '', lines.join('\n')));
+  e.append(pre);
+  return e;
+};
+// The CSV columns and what each choice does.
+const columnsTable = (rows) => {
+  const table = el('table', 'lhx-columns');
+  const head = el('tr');
+  head.append(el('th', 'lhx-col-head', 'Columns'), el('th', 'lhx-col-head', 'Result'));
+  const thead = el('thead');
+  thead.append(head);
+  const tbody = el('tbody');
+  rows.forEach(([cols, result]) => {
+    const tr = el('tr');
+    const td = el('td', 'lhx-col-cell');
+    cols.forEach((c, i) => td.append(...(i ? [' + ', code(c)] : [code(c)])));
+    tr.append(td, el('td', 'lhx-col-cell', result));
+    tbody.append(tr);
+  });
+  table.append(thead, tbody);
+  return table;
+};
+const callout = (title, items) => {
+  const e = el('div', 'lhx-callout');
+  const ul = el('ul');
+  items.forEach((t) => ul.append(el('li', '', t)));
+  e.append(el('h3', '', title), ul);
+  return e;
+};
+const steps = (items) => {
+  const ol = el('ol', 'lhx-steps');
+  items.forEach((t) => ol.append(el('li', '', t)));
+  return ol;
 };
 
-// The sample CSV, made in the browser.
+// The sample CSV, made in the browser from SAMPLE_ROWS (no file in the repository).
 function sampleLink(text, cls = 'sample-link') {
   const a = el('a', cls, text);
   a.href = URL.createObjectURL(new Blob([toCsv(SAMPLE_ROWS)], { type: 'text/csv' }));
   a.download = 'lighthouse-scores-sample.csv';
   return a;
 }
+
+// The line under the Pages box: what is ready, and what was skipped.
+function readyText(parsed) {
+  const n = parsed.pairs.length;
+  const s = n === 1 ? '' : 's';
+  let found = 'No valid page addresses yet';
+  if (n && parsed.mode === 'pairs') found = `${n} page pair${s} ready to compare`;
+  else if (n && parsed.mode === 'source') found = `${n} live page${s} ready to score`;
+  else if (n) found = `${n} page${s} ready to score`;
+  const k = parsed.skipped;
+  const skipped = k
+    ? ` · ${k} line${k === 1 ? '' : 's'} skipped: ${parsed.hint || 'not a valid address'}`
+    : '';
+  return `${found}${skipped}`;
+}
+
+const KEY_URL = 'https://developers.google.com/speed/docs/insights/v5/get-started';
 
 function init(block) {
   block.textContent = '';
@@ -803,30 +875,46 @@ function init(block) {
 
   const form = el('div', 'form');
 
-  // Pages: the box to paste into; the sample and Upload on the right of its label
+  // Left: Pages, with the sample and Upload on the right of its label
+  const pages = el('div', 'pages');
   const pagesHead = el('div', 'field-head');
   const pasteLabel = el('label', '', 'Pages');
   pasteLabel.htmlFor = 'lh-paste';
-  const pagesHelp = helpDialog('lh-pages-help', 'Adding pages', [
-    para('Add the pages to score by pasting their addresses or by uploading a CSV file.'),
-    el('h3', '', 'Paste addresses'),
-    para('Enter one address per line to score a set of pages. To compare a page with its migrated version, enter its live address and its EDS address on the same line, separated by a comma.'),
-    example('https://www.example.com/about,https://main--mysite--myorg.aem.live/about'),
-    el('h3', '', 'Upload a CSV file'),
-    para('Use a comma-separated file. Its first row names the columns:'),
-    list([
-      [code('Source URL'), ' and ', code('EDS URL'), ': compares each live page with its EDS version.'],
-      [code('EDS URL'), ' only: scores the EDS pages.'],
-      [code('Source URL'), ' only: scores the live pages.'],
-    ]),
-    para(sampleLink('Download the sample file', ''), ', replace the example addresses with your own, and upload it. In Excel, save the file as CSV (Comma delimited).'),
-    el('h3', '', 'Requirements'),
-    list([
-      'Use full addresses that start with https:// (or http://). Lines without a valid address are skipped, and a page listed twice is scored once.',
-      'Pages must be publicly accessible. PageSpeed Insights loads each page from Google\'s servers, so pages that require sign-in can\'t be scored.',
-      'Each page takes about 13 seconds per device, and two pages are scored at a time.',
-    ]),
-  ]);
+  const pagesHelp = helpDialog('lh-pages-help', {
+    title: 'Adding pages',
+    summary: 'Paste addresses or upload a CSV file. Each line is a page to score, or a live and an EDS page to compare.',
+    icon: 'pages',
+    body: [
+      section(
+        'Paste addresses',
+        para('Enter one address per line. To compare, put the live address first and the EDS address second, separated by a comma.'),
+        example('Score pages', [
+          'https://main--mysite--myorg.aem.live/',
+          'https://main--mysite--myorg.aem.live/about',
+        ]),
+        example('Compare live and EDS pages', [
+          'https://www.example.com/,https://main--mysite--myorg.aem.live/',
+          'https://www.example.com/about,https://main--mysite--myorg.aem.live/about',
+        ]),
+      ),
+      section(
+        'Upload a CSV file',
+        para('Use a comma-separated .csv file. Its first row names the columns:'),
+        columnsTable([
+          [['Source URL', 'EDS URL'], 'Compares each live page with its EDS version'],
+          [['EDS URL'], 'Scores the EDS pages'],
+          [['Source URL'], 'Scores the live pages'],
+        ]),
+        para('Start from the sample file and replace the example addresses. In Excel, save the file as CSV (Comma delimited).'),
+      ),
+      callout('Before you run', [
+        'Use full addresses that start with https://. Invalid lines are skipped, and a page listed twice is scored once.',
+        'Pages must be publicly accessible: PageSpeed Insights loads them from Google\'s servers, so pages behind a sign-in can\'t be scored.',
+        'Allow about 13 seconds per page and device. Two pages are scored at a time.',
+      ]),
+    ],
+    action: sampleLink('Download sample CSV', 'lhx-btn primary'),
+  });
   const upload = el('label', 'upload');
   const file = el('input', 'visually-hidden');
   file.type = 'file';
@@ -834,11 +922,9 @@ function init(block) {
   file.id = 'lh-file';
   upload.append(file, el('span', '', 'Upload CSV'));
   const fileName = el('span', 'file-name');
-  const pasteHint = el('span', 'field-hint', 'One address per line');
   pagesHead.append(
     pasteLabel,
     pagesHelp,
-    pasteHint,
     el('span', 'spacer'),
     fileName,
     sampleLink('Download sample'),
@@ -851,11 +937,11 @@ function init(block) {
   paste.placeholder = [
     'https://main--mysite--myorg.aem.live/',
     'https://main--mysite--myorg.aem.live/about',
-    'To compare, add the live address first: https://www.example.com/about,https://main--mysite--myorg.aem.live/about',
+    'To compare: https://www.example.com/about,https://main--mysite--myorg.aem.live/about',
   ].join('\n');
   paste.spellcheck = false;
-  paste.setAttribute('aria-describedby', 'lh-paste-hint');
-  pasteHint.id = 'lh-paste-hint';
+  // addresses, not prose: keep writing assistants (e.g. Grammarly) out of the box
+  ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly'].forEach((a) => paste.setAttribute(a, 'false'));
   // The box grows with the list (CSS field-sizing); where that isn't supported, set its height.
   if (!CSS.supports('field-sizing', 'content')) {
     paste.addEventListener('input', () => {
@@ -865,36 +951,59 @@ function init(block) {
   }
   const info = el('p', 'info');
   info.setAttribute('aria-live', 'polite');
+  pages.append(pagesHead, paste, info);
 
-  // one row: the key, the strategies and Run
-  const controls = el('div', 'controls');
-  const keyField = el('div', 'key-field');
+  // Right: the key, the devices and Run
+  const settings = el('div', 'settings');
+  const keyHead = el('div', 'field-head');
   const keyLabel = el('label', '', 'API key');
   keyLabel.htmlFor = 'lh-key';
+  const keyLink = link('Get an API key', KEY_URL);
+  keyLink.className = 'lhx-btn primary';
+  keyLink.append(el('span', 'visually-hidden', ' (opens in a new tab)'));
+  const keyHelp = helpDialog('lh-key-help', {
+    title: 'Google PageSpeed Insights API key',
+    summary: 'Scores come from Google PageSpeed Insights, using your own free API key.',
+    icon: 'key',
+    body: [
+      section(
+        'Get a key',
+        steps([
+          'Open Google\'s PageSpeed Insights "Get started" page and select Get a Key.',
+          'Choose or create a Google Cloud project. The PageSpeed Insights API is enabled for it.',
+          'Copy the key and paste it into the API key field.',
+        ]),
+        para('The free quota is 25,000 requests per day per project.'),
+      ),
+      callout('Keep it secure', [
+        'The key is kept only in this browser tab for the current session, and is sent only to Google.',
+        'Requests are made from your browser, so the key is visible in its developer tools. Restrict it to the PageSpeed Insights API and, where possible, to the website that hosts this tool.',
+        'Select × in the key field to remove the key from this tab.',
+      ]),
+    ],
+    action: keyLink,
+  });
+  keyHead.append(keyLabel, keyHelp);
+
+  const keyInput = el('div', 'key-input');
   const key = el('input');
   key.type = 'password';
   key.id = 'lh-key';
   key.autocomplete = 'off';
-  key.placeholder = 'Google PageSpeed Insights API key';
+  key.placeholder = 'Paste your API key';
   key.value = session.get();
-  const clearKey = el('button', 'quiet small', 'Clear');
+  const clearKey = el('button', 'key-clear', '×');
   clearKey.type = 'button';
+  clearKey.title = 'Clear the API key';
   clearKey.setAttribute('aria-label', 'Clear the API key');
-  const keyBtn = helpDialog('lh-key-help', 'Google PageSpeed Insights API key', [
-    para('Scores come from the Google PageSpeed Insights API. Requests use your own API key and count toward its free quota of 25,000 requests per day per Google Cloud project.'),
-    el('h3', '', 'Get a key'),
-    para('Create an API key in the Google Cloud console and enable the PageSpeed Insights API for its project. ', link('Get an API key', 'https://developers.google.com/speed/docs/insights/v5/get-started'), '.'),
-    el('h3', '', 'Keep it secure'),
-    list([
-      'The key is kept only in this browser tab for the current session, and is sent only to Google.',
-      'Requests are made from your browser, so the key is visible in its developer tools. Restrict the key to the PageSpeed Insights API and, where possible, to the website that hosts this tool.',
-      'Select Clear to remove the key from this tab at any time.',
-    ]),
-  ]);
-  keyField.append(keyLabel, keyBtn, key, clearKey);
+  const syncClear = () => {
+    clearKey.hidden = !key.value;
+  };
+  syncClear();
+  keyInput.append(key, clearKey);
 
   const strat = el('fieldset');
-  strat.append(el('legend', 'visually-hidden', 'Strategies'));
+  strat.append(el('legend', 'visually-hidden', 'Devices'));
   const boxes = ['mobile', 'desktop'].map((s) => {
     const l = el('label', 'check');
     const c = el('input');
@@ -912,7 +1021,9 @@ function init(block) {
   const cancel = el('button', '', 'Cancel');
   cancel.type = 'button';
   cancel.hidden = true;
-  controls.append(keyField, strat, start, cancel);
+  const runRow = el('div', 'run-row');
+  runRow.append(start, cancel);
+  settings.append(keyHead, keyInput, strat, runRow);
 
   const progress = el('progress');
   progress.hidden = true;
@@ -920,14 +1031,16 @@ function init(block) {
   status.setAttribute('aria-live', 'polite');
   const output = el('div', 'output');
 
+  key.addEventListener('input', syncClear);
   clearKey.addEventListener('click', () => {
     key.value = '';
     session.clear();
+    syncClear();
     status.textContent = 'Key removed from this tab.';
     key.focus();
   });
 
-  form.append(pagesHead, paste, info, controls, progress, status);
+  form.append(pages, settings, progress, status);
   block.append(form, output);
 
   // The list in the form; it becomes the run's list (state) only when a run starts, so editing
@@ -957,7 +1070,7 @@ function init(block) {
     cancel.hidden = true;
     progress.hidden = true;
     start.disabled = !canStart();
-    status.textContent = controller.signal.aborted ? 'Cancelled. Showing partial results.' : 'Done.';
+    status.textContent = controller.signal.aborted ? 'Cancelled. Showing partial results.' : '';
     const retryUnfinished = () => {
       const retryKey = key.value.trim();
       if (!retryKey) {
@@ -976,14 +1089,8 @@ function init(block) {
     input.fileName = name;
     input.mode = parsed.mode;
     input.pairs = parsed.pairs;
-    const n = parsed.pairs.length;
-    const found = n
-      ? `${MODE_LABEL[parsed.mode]}: ${n} ${parsed.mode === 'pairs' ? 'page pair' : 'page'}${n === 1 ? '' : 's'}`
-      : 'No valid page addresses found';
-    const skipped = parsed.skipped
-      ? ` · ${parsed.skipped} line${parsed.skipped === 1 ? '' : 's'} skipped (${parsed.hint || 'not a valid address'})`
-      : '';
-    info.textContent = `${found}${skipped}`;
+    info.textContent = readyText(parsed);
+    info.dataset.tone = parsed.pairs.length ? 'ready' : 'warn';
     start.disabled = !canStart();
   };
 
@@ -998,6 +1105,7 @@ function init(block) {
       show(await parseFile(file.files[0]), file.files[0].name);
     } catch (e) {
       info.textContent = e.message;
+      info.dataset.tone = 'warn';
     }
   });
 
@@ -1012,6 +1120,7 @@ function init(block) {
       show(parseText(paste.value), 'pasted-urls');
     } catch (e) {
       info.textContent = e.message;
+      info.dataset.tone = 'warn';
     }
   });
 

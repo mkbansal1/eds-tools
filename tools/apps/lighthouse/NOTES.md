@@ -72,12 +72,15 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      line without `http(s)://` (a copied header row) is ignored.
    - **Valid address:** `http://` or `https://`, parsed by `URL`, and **no whitespace** (the URL
      parser would encode a space or drop a tab, turning two addresses separated by one into one
-     wrong address). Invalid lines are skipped and counted under the box (`· 2 lines skipped
-     (not a valid address)`); a space or tab between two addresses gets the hint "separate the
-     two addresses with a comma".
+     wrong address). Invalid lines are skipped and counted.
+   - **The line under the box** (`readyText`) says what is ready, in words, with a green check:
+     "5 page pairs ready to compare", "6 pages ready to score", "2 live pages ready to score",
+     then "· 1 line skipped: not a valid address" (or "…: separate the two addresses with a
+     comma" for a space or tab between two addresses). Errors show in the warning colour.
    - **The sample** (`Download sample` next to **Upload CSV**, and in the Pages help): made in the
      browser from `SAMPLE_ROWS` as a Blob URL, `lighthouse-scores-sample.csv`, both columns and
-     three made-up pairs.
+     three made-up pairs. There is no sample file in the repository: the rows live next to the
+     code that reads them, so the two can't drift apart.
 2. **The list in the form vs the run's list:** the form's list (`input`) becomes the run's list
    (`state`) only when **Run analysis** is clicked. Editing the form during or after a run never
    changes the results or what Retry runs. **Run analysis** stays disabled during a run.
@@ -149,13 +152,20 @@ blocks storage, it stays in the field only.
   first): Adobe Clean and the Spectrum 2 tokens (`--s2-*`). Our CSS comes after and sets
   `color-scheme: light`. Light only, as Experience Workspace is.
 - **Thin and compact** (Dec 2026, the owner's choice): a 24px heading and a one-line intro; the
-  form is one card: **Pages** (label, (i), and on the right **Download sample** and **Upload
-  CSV**; "One address per line" beside the label) over a box that starts at 4 lines and grows
-  with the list up to 12, then scrolls (`field-sizing: content`; elsewhere, such as Firefox, a
-  few lines of script set its height), then one row with the API key ((i) and **Clear**), Mobile / Desktop
-  and **Run analysis**. Help lives in the (i) popups, not on the page. A 4px progress line. Results: Mobile / Desktop on
-  the left and the actions on the right on one line; tiles 22px numbers; table rows 13px with the
-  page's Live and EDS links on the same line. Body text 14px, small text 12px.
+  form is one card in two columns:
+  - left, **Pages**: label and (i), with **Download sample** and **Upload CSV** on the right; a
+    box that starts at 4 lines and grows with the list up to 12, then scrolls
+    (`field-sizing: content`; elsewhere, such as Firefox, a few lines of script set its
+    height); the example text in the empty box shows the format; the ready line under it;
+  - right (280px, a divider on its left), **API key** and (i), the key field with a clear (×)
+    button inside it (shown only when there is a key), Mobile / Desktop, and **Run analysis**
+    filling the column (Cancel beside it during a run);
+  - below 900px the columns stack.
+  Help lives in the (i) popups, not on the page. A 4px progress line. The status line shows only
+  during a run, after Cancel, or for a message (no "Done."). Results: Mobile / Desktop on the
+  left and the actions on the right on one line; tiles 22px numbers; table rows 13px; the
+  single-list table shows the address only and a plain status (Scored, Failed: …, Not run).
+  Body text 14px, small text 12px. Writing assistants (Grammarly) are switched off on the box.
 - **Form fields are plain HTML** styled like Experience Workspace's components (8px radius; pill
   buttons, accent `--s2-blue-900`). The nx2 components have no file upload or checkbox, and plain
   fields keep the form working if da.live's scripts can't load. The file input sits, visually
@@ -165,11 +175,17 @@ blocks storage, it stays in the field only.
 - **Help popups** (`helpDialog`): an (i) button (`aria-haspopup="dialog"`, labelled with the
   popup's title) opens a modal `<dialog>` with `showModal()`: it traps focus, Esc closes it, and
   focus returns to the button. `closedby="any"` closes it on a click outside; Safari doesn't
-  support `closedby` yet, so a small click handler does the same there. A sticky title row with
-  a Close (×) button; the body scrolls on small screens. Two popups: **Adding pages** (pasting,
-  CSV columns, the sample, requirements) and **Google PageSpeed Insights API key** (quota,
-  getting a key, keeping it secure). Plain, professional wording; keep them short and in step
-  with the code. Not used: Invoker Commands (`commandfor`), which need Safari 26.2 or a
+  support `closedby` yet, so a small click handler does the same there. Layout (680px wide):
+  a header with an icon badge, the title and a one-line summary (tinted, with ×); the body
+  scrolls; a footer with **Close** and the main action. Building blocks: `section` (an
+  uppercase heading), `example` (a labelled code block, one address or pair per line, never
+  wrapped: it scrolls sideways when narrow), `columnsTable` (CSV columns and their result),
+  `steps` (numbered), `callout` (a tinted box with checked points). Two popups:
+  - **Adding pages**: pasting with two examples (Score pages, Compare live and EDS pages, two
+    rows each), the CSV columns table, "Before you run"; footer action **Download sample CSV**;
+  - **Google PageSpeed Insights API key**: three steps to get a key and the quota, "Keep it
+    secure"; footer action **Get an API key**.
+  Plain, professional wording; keep them short and in step with the code. Not used: Invoker Commands (`commandfor`), which need Safari 26.2 or a
   third-party polyfill.
 - **Inside Experience Workspace** (a frame) the page gets `html.in-frame` and a smaller top
   margin.

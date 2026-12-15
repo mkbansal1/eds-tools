@@ -26,10 +26,10 @@ You need:
 
 1. **Give it the pages.** Type or paste the addresses into **Pages**, one per line (press Enter
    for a new line; the box grows with the list), or click **Upload CSV**
-   (**Download sample** gives you a file to start from). Under the box the page says which kind
-   of list it found, how many pages it can score, and how many lines it skipped. The **(i)** next
-   to **Pages** explains the formats.
-2. **Enter your API key** on the row below. The **(i)** next to it explains how to get and protect
+   (**Download sample** gives you a file to start from). Under the box the page says what's
+   ready, for example "5 page pairs ready to compare", and how many lines it skipped. The
+   **(i)** next to **Pages** explains the formats.
+2. **Enter your API key** on the right. The **(i)** next to it explains how to get and protect
    one.
 3. **Choose Mobile, Desktop or both** (both are ticked to start with).
 4. **Click Run analysis.** A thin progress line shows how far it has got. **Cancel** stops the run
@@ -134,7 +134,7 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 ## Your API key
 
 - The key is typed into a password field, kept only in this browser tab (gone when you close it)
-  and sent only to Google. **Clear**, next to the key, removes it at once.
+  and sent only to Google. The **×** inside the key field removes it at once.
 - Like any key used in a browser, it can be seen in the browser's developer tools. So:
   - restrict it to the **PageSpeed Insights API** in Google Cloud (API restriction);
   - where you can, also restrict it to the sites the tool is opened from (website restriction);
@@ -164,7 +164,7 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 | "No address column found" | The first row is missing or its names differ: use `Source URL` and/or `EDS URL`, as in the sample file. A file saved with semicolons has the same problem: save it as **CSV (Comma delimited)**. |
 | "Upload a CSV file" | Excel files can't be uploaded: in Excel, choose **File > Save As > CSV (Comma delimited)**. |
 | "Use the same layout on every line" | Some lines have one address and others two: score them in separate runs, or complete the pairs. |
-| "lines skipped (separate the two addresses with a comma)" | Two addresses on a line are separated by a space or a tab: put a comma between them. |
+| "line skipped: separate the two addresses with a comma" | Two addresses on a line are separated by a space or a tab: put a comma between them. |
 | `NOT_HTML` on a page | A temporary answer from the site to Google. The tool retries; if it stays, click **Retry unfinished requests**. |
 | HTTP 400, "invalid URL" | The address is wrong or not public: open it in a private browser window. |
 | HTTP 403, "key invalid" | A wrong key, the PageSpeed Insights API not enabled for the key's project, or a website restriction that doesn't include this site. |
