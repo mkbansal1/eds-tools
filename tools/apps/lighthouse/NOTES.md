@@ -45,6 +45,7 @@ tools/apps/lighthouse/
   screenshots/           the README's images (see Testing)
   scripts/
     csv.js               reads an uploaded .csv (commas only) and writes the sample file
+    validate.js          the input checks: EDS and live addresses, the API key
     excel.js             the Excel report (Dashboard, Results, Detailed Metrics, Comparison)
   vendor/
     exceljs.min.js       ExcelJS 4.4.0 (MIT): writes the report
@@ -68,15 +69,29 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      `Page URL`, any case). A file saved with semicolons has one column named
      `Source URL;EDS URL`, so it gets the "No address column found" message.
    - **Pasted text:** split on line breaks, then on commas. One address per line is `eds`, two
-     (live, EDS) is `pairs`; lines with different counts, or more than two, are an error. A first
-     line without `http(s)://` (a copied header row) is ignored.
-   - **Valid address:** `http://` or `https://`, parsed by `URL`, and **no whitespace** (the URL
-     parser would encode a space or drop a tab, turning two addresses separated by one into one
-     wrong address). Invalid lines are skipped and counted.
-   - **The line under the box** (`readyText`) says what is ready, in words, with a green check:
-     "5 page pairs ready to compare", "6 pages ready to score", "2 live pages ready to score",
-     then "· 1 line skipped: not a valid address" (or "…: separate the two addresses with a
-     comma" for a space or tab between two addresses). Errors show in the warning colour.
+     (live, EDS) is `pairs`; the layout most lines use wins (a tie is `eds`), and lines in the
+     other layout, or with more than two addresses, are skipped with a reason. A first line
+     without `http(s)://` (a copied header row) is ignored.
+   - **Checks** (`scripts/validate.js`, each returns '' or a sentence for the user):
+     - `checkEds`: `https://<branch>--<repo>--<org>.aem.live` (each part letters, digits and
+       single hyphens; `--` between them), with specific reasons for `.aem.page`, other domains,
+       the wrong pattern and `http://`;
+     - `checkSource`: any full `http(s)://` address;
+     - both refuse whitespace (the URL parser would encode a space or drop a tab, turning two
+       addresses into one wrong one; two addresses with a space between get "Separate the two
+       addresses with a comma.");
+     - `checkApiKey`: 39 characters, starting with `AIza`, letters, digits, `-` and `_`
+       (Google's API key format). Shown under the key once something is typed; the field gets
+       `aria-invalid`.
+   - **Invalid lines are skipped** (the owner's choice, Dec 2026): the valid ones can run; a
+     warning box under the box lists the first 5 as "Line N: reason" with the line's text, then
+     "and N more". CSV line numbers are the file's (`row.line` from `parseCsv`, blank lines
+     counted). A live-only CSV (`Source URL` only) is still accepted (the owner's choice).
+   - **The line under the box** (`readyText`) says what is ready, with a green check: "5 page
+     pairs ready to compare", "6 pages ready to score", "2 live pages ready to score"; "No valid
+     pages to score yet." (red) when none is valid, and file errors in red.
+   - **Run analysis** is disabled until there is a valid page, a valid key and a device;
+     `blocker()` gives the first missing one, shown under the button.
    - **The sample** (`Download sample` next to **Upload CSV**, and in the Pages help): made in the
      browser from `SAMPLE_ROWS` as a Blob URL, `lighthouse-scores-sample.csv`, both columns and
      three made-up pairs. There is no sample file in the repository: the rows live next to the
@@ -98,6 +113,13 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
 
    In long runs Google's fetch of an `aem.live` page sometimes gets a non-HTML answer that passes
    moments later; the extra passes remove most of these failures.
+   **Errors that stop the run** (`FATAL`, `fatalKind`, the owner's choice): an invalid key
+   (`API_KEY_INVALID`), a website restriction (`API_KEY_HTTP_REFERRER_BLOCKED`), the API not
+   enabled (`SERVICE_DISABLED`), the API blocked for the key (`API_KEY_SERVICE_BLOCKED`), the
+   quota (429 after its retries) or another 401/403. The first one aborts the other requests and
+   the results area shows one message (title, what to do, Google's message) instead of a table.
+   A failure on one page (e.g. `NOT_HTML`, an invalid URL) doesn't stop the run: it shows in
+   the table with its reason.
 6. **Retry unfinished requests:** runs every job of the run without a successful result: failed,
    or never started because of **Cancel**. Results already in are kept. It needs a key in the
    field (it says so if it's empty).
@@ -125,7 +147,8 @@ large rewrite, so it stays.
   the percentage change in performance, Desktop first.
 - **The SEO note:** shown only when the `is-crawlable` audit actually fails on an `aem.page` /
   `aem.live` / `hlx.page` / `hlx.live` URL (they send `X-Robots-Tag: noindex`). In `pairs` mode
-  it adds that a fair comparison needs the EDS pages' production address.
+  it adds that the live pages aren't affected, so the EDS SEO scores are lower than they will be
+  on the production address (EDS addresses must be aem.live, so there's no other way to run it).
 - **PWA** isn't measured: Lighthouse no longer has that category.
 
 ## 5. Configuration
@@ -221,8 +244,16 @@ blocks storage, it stays in the field only.
   `https://www.googleapis.com/pagespeedonline/…` with generated PageSpeed answers (scores,
   audits, `is-crawlable`), a delay, and an HTTP 400 for chosen URLs. Check:
   - pasting: comma pairs (with a space after the comma), a header line, single addresses with
-    a blank and an invalid line (the skipped count), mixed layouts (the error), a space or a tab
-    between two addresses (skipped, with the comma hint);
+    a blank and an invalid line, mixed layouts (the minority skipped), a space or a tab between
+    two addresses (skipped, with the comma hint);
+  - the EDS rule: `.aem.page`, another domain, `http://`, `main--site.aem.live`,
+    `main--my--site--org.aem.live` skipped with their reasons; `feature-x--my-site--my-org`
+    accepted; pairs with a single address, three addresses, a live address without `https://`,
+    an EDS address on another domain; CSV line numbers with blank lines; a live-only CSV;
+  - the key: empty, short, too long, wrong characters (their messages), valid; no device
+    ticked; what the hint under Run says in each case;
+  - errors that stop the run (mocked 400 `API_KEY_INVALID`, 403 referrer, 403
+    `SERVICE_DISABLED`): one message, no table, only the first two requests sent;
   - the sample: downloaded from the link and from the popup, its content, uploaded back
     (3 pairs);
   - uploads: an `.xlsx` (refused), a semicolon file (no address column), an `EDS URL` file with

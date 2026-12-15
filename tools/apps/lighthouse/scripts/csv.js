@@ -19,7 +19,8 @@
  */
 
 /**
- * Splits CSV text into rows of cells; blank lines are dropped.
+ * Splits CSV text into rows of cells; blank lines are dropped. Each row keeps the line of the file
+ * it starts on (row.line, from 1), for messages about it.
  * @param {string} input
  * @returns {string[][]}
  */
@@ -29,6 +30,15 @@ export function parseCsv(input) {
   let row = [];
   let cell = '';
   let quoted = false;
+  let line = 1;
+  let rowLine = 1;
+  const endRow = () => {
+    row.push(cell);
+    row.line = rowLine;
+    rows.push(row);
+    row = [];
+    cell = '';
+  };
   for (let i = 0; i < text.length; i += 1) {
     const c = text[i];
     if (quoted) {
@@ -38,6 +48,7 @@ export function parseCsv(input) {
       } else if (c === '"') {
         quoted = false;
       } else {
+        if (c === '\n' || (c === '\r' && text[i + 1] !== '\n')) line += 1;
         cell += c;
       }
     } else if (c === '"' && cell === '') {
@@ -47,18 +58,14 @@ export function parseCsv(input) {
       cell = '';
     } else if (c === '\n' || c === '\r') {
       if (c === '\r' && text[i + 1] === '\n') i += 1;
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = '';
+      endRow();
+      line += 1;
+      rowLine = line;
     } else {
       cell += c;
     }
   }
-  if (cell !== '' || row.length) {
-    row.push(cell);
-    rows.push(row);
-  }
+  if (cell !== '' || row.length) endRow();
   return rows.filter((r) => r.some((v) => v.trim() !== ''));
 }
 

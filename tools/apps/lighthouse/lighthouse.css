@@ -262,7 +262,10 @@ a { color: var(--s2-blue-900); }
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm-1.3 10.2L3.6 8.1l1-1 2.1 2.1 4.6-4.6 1 1z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-.lhx .info[data-tone="warn"] { color: var(--warn-ink); }
+.lhx .info[data-tone="error"] {
+  color: var(--bad-ink);
+  font-weight: 700;
+}
 
 .lhx .error {
   padding: 8px 12px;
@@ -876,6 +879,80 @@ a { color: var(--s2-blue-900); }
 }
 
 html:has(.lhx-dialog[open]) { overflow: hidden; }
+
+/* the lines skipped, with their reason */
+.lhx .issues {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--s2-gray-900);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lhx .issues[hidden] { display: none; }
+
+.lhx .issues-title {
+  margin-bottom: 4px;
+  color: var(--warn-ink);
+  font-weight: 700;
+}
+
+.lhx .issues ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 16px;
+}
+
+.lhx .issues code {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font: 11px/16px ui-monospace, menlo, consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lhx .issues .more { color: var(--muted); }
+
+/* the key's problem, and what Run analysis waits for */
+.lhx .field-msg,
+.lhx .run-hint {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx .field-msg { color: var(--bad-ink); }
+.lhx .run-hint { color: var(--muted); }
+
+.lhx .field-msg:empty,
+.lhx .run-hint:empty { display: none; }
+
+.lhx .key-input input[aria-invalid="true"] { border-color: var(--bad); }
+
+/* a run stopped by a key, restriction or quota error */
+.lhx .run-error {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--bad);
+  border-radius: 8px;
+  background: var(--bad-bg);
+}
+
+.lhx .run-error h3 {
+  margin: 0;
+  color: var(--bad-ink);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.lhx .run-error-detail {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
 
 @media (width >= 900px) {
   .lhx .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }

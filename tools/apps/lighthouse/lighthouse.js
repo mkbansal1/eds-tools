@@ -21,6 +21,9 @@
  * browser except the calls to Google.
  */
 import readCsv, { toCsv } from './scripts/csv.js';
+import {
+  checkApiKey, checkEds, checkSource, EDS_FORMAT, NEEDS_COMMA,
+} from './scripts/validate.js';
 
 // Google's PSI endpoint is a fixed public API, so it is a constant.
 const PSI_ENDPOINT = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed';
@@ -149,16 +152,27 @@ async function loadExcelJS() {
   return window.ExcelJS;
 }
 
-// A full http(s) address. Whitespace is refused: the URL parser would otherwise encode a space
-// or drop a tab, and two addresses separated by one would become one wrong address.
-function isHttpUrl(v) {
-  if (/\s/.test(v)) return false;
-  try {
-    const u = new URL(v);
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch (e) {
-    return false;
-  }
+// One line or row of the list: its page (or pair), or the reason it is skipped.
+const pairOf = (source, eds) => {
+  const reason = checkSource(source) || checkEds(eds);
+  return reason ? { reason } : { pair: { source, eds } };
+};
+const edsOf = (eds) => {
+  const reason = checkEds(eds);
+  return reason ? { reason } : { pair: { eds } };
+};
+const sourceOf = (source) => {
+  const reason = checkSource(source);
+  return reason ? { reason } : { pair: { source } };
+};
+
+// The list's pages, and the lines skipped ({ line, text, reason }).
+function collect(mode, lines) {
+  return {
+    mode,
+    pairs: lines.filter((l) => l.pair).map((l) => l.pair),
+    issues: lines.filter((l) => l.reason).map(({ line, text, reason }) => ({ line, text, reason })),
+  };
 }
 
 // The sample to download: both columns, so it can be cut down to one.
@@ -175,52 +189,49 @@ async function parseFile(file) {
   const find = (aliases) => headers.findIndex((h) => aliases.includes(h));
   const s = find(SRC_ALIASES);
   const e = find(EDS_ALIASES);
-  const single = find(SINGLE_ALIASES);
-  const data = rows.slice(1);
+  const single = e >= 0 ? e : find(SINGLE_ALIASES);
   const clean = (v) => String(v || '').trim();
-
-  const result = (mode, pairs) => ({ mode, pairs, skipped: data.length - pairs.length });
-
+  let mode;
+  let read;
   if (s >= 0 && e >= 0) {
-    const pairs = data
-      .map((r) => ({ source: clean(r[s]), eds: clean(r[e]) }))
-      .filter((p) => isHttpUrl(p.source) && isHttpUrl(p.eds));
-    return result('pairs', pairs);
+    mode = 'pairs';
+    read = (r) => pairOf(clean(r[s]), clean(r[e]));
+  } else if (single >= 0) {
+    mode = 'eds';
+    read = (r) => edsOf(clean(r[single]));
+  } else if (s >= 0) {
+    mode = 'source';
+    read = (r) => sourceOf(clean(r[s]));
+  } else {
+    throw new Error('No address column found. The first row must name the columns "Source URL" and/or "EDS URL", as in the sample file.');
   }
-  const idx = e >= 0 ? e : single;
-  if (idx >= 0) {
-    return result('eds', data.map((r) => ({ eds: clean(r[idx]) })).filter((p) => isHttpUrl(p.eds)));
-  }
-  if (s >= 0) {
-    const pairs = data.map((r) => ({ source: clean(r[s]) })).filter((p) => isHttpUrl(p.source));
-    return result('source', pairs);
-  }
-  throw new Error('No address column found. The first row must name the columns "Source URL" and/or "EDS URL", as in the sample file.');
+  return collect(mode, rows.slice(1).map((r) => ({ line: r.line, text: r.join(','), ...read(r) })));
 }
 
-// Pasted text: one address per line (EDS pages), or a live and an EDS address on the same line,
-// separated by a comma. A first line without an address (a copied header row) is ignored.
+// Pasted text: one EDS address per line, or a live and an EDS address on the same line,
+// separated by a comma. The layout most lines use counts; lines in the other layout are skipped.
+// A first line without an address (a copied header row) is ignored.
 function parseText(text) {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const body = lines.filter((l, i) => i > 0 || /https?:\/\//i.test(l));
-  const rows = body.map((l) => l.split(',').map((c) => c.trim()));
-  const sizes = new Set(rows.map((r) => r.length));
-  if (sizes.size > 1 || [...sizes].some((n) => n > 2)) {
-    throw new Error('Use the same layout on every line: one address, or a live and an EDS address separated by a comma.');
-  }
-  const valid = rows.filter((r) => r.every(isHttpUrl));
-  const skipped = rows.length - valid.length;
-  // two addresses on a line without a comma between them
-  const noComma = rows.some((r) => r.some((c) => /https?:\/\/\S*\s+https?:\/\//i.test(c)));
-  const hint = noComma ? 'separate the two addresses with a comma' : '';
-  if (sizes.has(2)) {
-    return {
-      mode: 'pairs', pairs: valid.map(([source, eds]) => ({ source, eds })), skipped, hint,
-    };
-  }
-  return {
-    mode: 'eds', pairs: valid.map(([eds]) => ({ eds })), skipped, hint,
-  };
+  const lines = text.split(/\r?\n/)
+    .map((l, i) => ({ line: i + 1, text: l.trim() }))
+    .filter((l) => l.text)
+    .filter((l, i) => i > 0 || /https?:\/\//i.test(l.text))
+    .map((l) => ({ ...l, cells: l.text.split(',').map((c) => c.trim()) }));
+  const count = (n) => lines.filter((l) => l.cells.length === n).length;
+  const mode = count(2) > count(1) ? 'pairs' : 'eds';
+  return collect(mode, lines.map(({ line, text: t, cells }) => {
+    let checked;
+    if (cells.length > 2) {
+      checked = { reason: 'Too many addresses: put one address, or a live and an EDS address, on each line.' };
+    } else if (mode === 'pairs' && cells.length === 1) {
+      checked = { reason: checkEds(cells[0]) === NEEDS_COMMA ? NEEDS_COMMA : 'Only one address: add the EDS address after a comma (live first, then EDS).' };
+    } else if (mode === 'eds' && cells.length === 2) {
+      checked = { reason: 'Two addresses, but the other lines have one: put each address on its own line.' };
+    } else {
+      checked = mode === 'pairs' ? pairOf(cells[0], cells[1]) : edsOf(cells[0]);
+    }
+    return { line, text: t, ...checked };
+  }));
 }
 
 const fieldCell = (m) => (m ? `${m.percentile} / ${m.category}` : '');
@@ -267,6 +278,27 @@ function parseResult(json, retries) {
   return out;
 }
 
+// Errors that affect every page: the run stops and shows one message.
+const FATAL = {
+  key: ['The API key isn\'t valid', 'Check the key in the API key field, or create a new one.'],
+  referrer: ['The API key doesn\'t allow this website', 'The key has a website restriction that doesn\'t include this page. Add this site to the key\'s allowed websites in Google Cloud, or use another key.'],
+  disabled: ['The PageSpeed Insights API isn\'t enabled', 'Enable the PageSpeed Insights API for the key\'s Google Cloud project, then run again.'],
+  blocked: ['The API key can\'t call PageSpeed Insights', 'The key\'s API restrictions don\'t include the PageSpeed Insights API. Add it in Google Cloud, or use another key.'],
+  quota: ['Google\'s request limit was reached', 'The key\'s PageSpeed Insights quota is used up, or too many requests were sent. Wait and run again, or use another key.'],
+  denied: ['Google refused the requests', 'Check the API key and its restrictions in Google Cloud, then run again.'],
+};
+
+function fatalKind(httpStatus, reasons, msg) {
+  const t = `${reasons.join(' ')} ${msg}`;
+  if (/API_KEY_INVALID|keyInvalid|API key not valid/i.test(t)) return 'key';
+  if (/REFERRER|referer/i.test(t)) return 'referrer';
+  if (/SERVICE_DISABLED|accessNotConfigured|has not been used|is disabled/i.test(t)) return 'disabled';
+  if (/API_KEY_SERVICE_BLOCKED|are blocked/i.test(t)) return 'blocked';
+  if (httpStatus === 429 || /RATE_LIMIT|rateLimitExceeded|dailyLimitExceeded|quota/i.test(t)) return 'quota';
+  if (httpStatus === 401 || httpStatus === 403) return 'denied';
+  return '';
+}
+
 async function callPsi(url, strategy, key, signal, gate, attempt = 0) {
   await gate.wait();
   const params = new URLSearchParams({ url, strategy, key });
@@ -279,10 +311,16 @@ async function callPsi(url, strategy, key, signal, gate, attempt = 0) {
     if (resp.ok) return parseResult(await resp.json(), attempt);
     let msg = `HTTP ${resp.status}`;
     let type = `HTTP_${resp.status}`;
+    let reasons = [];
     try {
       const err = (await resp.json()).error;
       msg = err.message;
       type = err.errors?.[0]?.reason || err.status || type;
+      reasons = [
+        err.status,
+        ...(err.errors || []).map((x) => x.reason),
+        ...(err.details || []).map((x) => x.reason),
+      ].filter(Boolean);
     } catch (e) {
       // keep the HTTP status message
     }
@@ -297,7 +335,11 @@ async function callPsi(url, strategy, key, signal, gate, attempt = 0) {
       return callPsi(url, strategy, key, signal, gate, attempt + 1);
     }
     return failure({
-      error: msg, errorType: type, httpStatus: resp.status, retries: attempt,
+      error: msg,
+      errorType: type,
+      httpStatus: resp.status,
+      retries: attempt,
+      fatal: transientDoc ? '' : fatalKind(resp.status, reasons, msg),
     });
   } catch (e) {
     if (signal.aborted) return failure({ error: 'Cancelled', errorType: 'CANCELLED', retries: attempt });
@@ -311,10 +353,13 @@ async function callPsi(url, strategy, key, signal, gate, attempt = 0) {
   }
 }
 
-async function runAll(jobs, key, signal, onProgress) {
+// Runs the jobs; stops them all on the first fatal error (see FATAL).
+async function runAll(jobs, key, controller, onProgress) {
+  const { signal } = controller;
   const results = {};
   const gate = createGate();
   let done = 0;
+  let fatal = null;
   const runPass = async (list, isSecondPass) => {
     const queue = [...list];
     const worker = async () => {
@@ -322,6 +367,10 @@ async function runAll(jobs, key, signal, onProgress) {
       if (!job || signal.aborted) return;
       const rec = await callPsi(job.url, job.strategy, key, signal, gate);
       results[resultKey(job.strategy, job.url)] = rec;
+      if (rec.fatal && !fatal) {
+        fatal = rec;
+        controller.abort();
+      }
       if (!isSecondPass) {
         done += 1;
         onProgress(done, jobs.length, '');
@@ -351,7 +400,18 @@ async function runAll(jobs, key, signal, onProgress) {
     onProgress(done, jobs.length, `Retrying ${count} failed request(s) (pass ${n})`);
     await runPass(failed, true);
   }, Promise.resolve());
-  return results;
+  return { results, fatal };
+}
+
+// A run stopped by a fatal error: one message instead of the results.
+function renderRunError(container, fatal) {
+  container.textContent = '';
+  const [title, advice] = FATAL[fatal.fatal];
+  const box = el('div', 'run-error');
+  box.setAttribute('role', 'alert');
+  box.append(el('h3', '', title), el('p', '', advice));
+  if (fatal.error) box.append(el('p', 'run-error-detail', `Google's message: ${fatal.error}`));
+  container.append(box);
 }
 
 function badge(value) {
@@ -588,7 +648,7 @@ function seoNote(state, getResult) {
   if (!urls.size) return '';
   const n = urls.size;
   const fair = state.mode === 'pairs'
-    ? ' For a fair Live vs EDS comparison, test the EDS pages on their production address.'
+    ? ' The live pages aren\'t affected, so in this comparison the EDS SEO scores are lower than they will be on the production address.'
     : '';
   return `Why is SEO lower? ${n} page${n === 1 ? ' is' : 's are'} on aem.page / aem.live, which ask Google not to list them, so Lighthouse lowers SEO (to about 69). That's expected, not a fault, and doesn't happen on the production address.${fair}`;
 }
@@ -849,19 +909,32 @@ function sampleLink(text, cls = 'sample-link') {
   return a;
 }
 
-// The line under the Pages box: what is ready, and what was skipped.
+// The line under the Pages box: what is ready.
 function readyText(parsed) {
   const n = parsed.pairs.length;
   const s = n === 1 ? '' : 's';
-  let found = 'No valid page addresses yet';
-  if (n && parsed.mode === 'pairs') found = `${n} page pair${s} ready to compare`;
-  else if (n && parsed.mode === 'source') found = `${n} live page${s} ready to score`;
-  else if (n) found = `${n} page${s} ready to score`;
-  const k = parsed.skipped;
-  const skipped = k
-    ? ` · ${k} line${k === 1 ? '' : 's'} skipped: ${parsed.hint || 'not a valid address'}`
-    : '';
-  return `${found}${skipped}`;
+  if (!n) return 'No valid pages to score yet.';
+  if (parsed.mode === 'pairs') return `${n} page pair${s} ready to compare`;
+  if (parsed.mode === 'source') return `${n} live page${s} ready to score`;
+  return `${n} page${s} ready to score`;
+}
+
+// The lines skipped, with their reason (the first few, then a count).
+const MAX_ISSUES = 5;
+function renderIssues(box, issues) {
+  box.textContent = '';
+  box.hidden = !issues.length;
+  if (!issues.length) return;
+  const n = issues.length;
+  box.append(el('p', 'issues-title', `${n} line${n === 1 ? '' : 's'} skipped`));
+  const ul = el('ul');
+  issues.slice(0, MAX_ISSUES).forEach(({ line, text, reason }) => {
+    const li = el('li');
+    li.append(el('strong', '', `Line ${line}: `), reason, el('code', '', text.length > 90 ? `${text.slice(0, 89)}…` : text));
+    ul.append(li);
+  });
+  if (n > MAX_ISSUES) ul.append(el('li', 'more', `and ${n - MAX_ISSUES} more`));
+  box.append(ul);
 }
 
 const KEY_URL = 'https://developers.google.com/speed/docs/insights/v5/get-started';
@@ -918,7 +991,8 @@ function init(block) {
         para('Start from the sample file and replace the example addresses. In Excel, save the file as CSV (Comma delimited).'),
       ),
       callout('Before you run', [
-        'Use full addresses that start with https://. Invalid lines are skipped, and a page listed twice is scored once.',
+        `EDS addresses must use the aem.live address: ${EDS_FORMAT}.`,
+        'Use full addresses that start with https://. Invalid lines are skipped with a note saying why, and a page listed twice is scored once.',
         'Pages must be publicly accessible: PageSpeed Insights loads them from Google\'s servers, so pages behind a sign-in can\'t be scored.',
         'Allow about 13 seconds per page and device. Two pages are scored at a time.',
       ]),
@@ -962,7 +1036,9 @@ function init(block) {
   }
   const info = el('p', 'info');
   info.setAttribute('aria-live', 'polite');
-  pages.append(pagesHead, paste, info);
+  const issues = el('div', 'issues');
+  issues.hidden = true;
+  pages.append(pagesHead, paste, info, issues);
 
   // Right: the key, the devices and Run
   const settings = el('div', 'settings');
@@ -984,7 +1060,7 @@ function init(block) {
           'Choose or create a Google Cloud project. The PageSpeed Insights API is enabled for it.',
           'Copy the key and paste it into the API key field.',
         ]),
-        para('The free quota is 25,000 requests per day per project.'),
+        para('A key has 39 characters and starts with AIza. The free quota is 25,000 requests per day per project.'),
       ),
       callout('Keep it secure', [
         'The key is kept only in this browser tab for the current session, and is sent only to Google.',
@@ -1021,6 +1097,10 @@ function init(block) {
   };
   syncClear();
   keyInput.append(key, clearKey);
+  const keyMsg = el('p', 'field-msg');
+  keyMsg.id = 'lh-key-msg';
+  keyMsg.setAttribute('aria-live', 'polite');
+  key.setAttribute('aria-describedby', 'lh-key-msg');
 
   const strat = el('fieldset');
   strat.append(el('legend', 'visually-hidden', 'Devices'));
@@ -1043,7 +1123,8 @@ function init(block) {
   cancel.hidden = true;
   const runRow = el('div', 'run-row');
   runRow.append(start, cancel);
-  settings.append(keyHead, keyInput, strat, runRow);
+  const runHint = el('p', 'run-hint');
+  settings.append(keyHead, keyInput, keyMsg, strat, runRow, runHint);
 
   const progress = el('progress');
   progress.hidden = true;
@@ -1051,13 +1132,22 @@ function init(block) {
   status.setAttribute('aria-live', 'polite');
   const output = el('div', 'output');
 
-  key.addEventListener('input', syncClear);
+  // the key's problem, shown once something is typed
+  const keyProblem = () => checkApiKey(key.value.trim());
+  const showKeyCheck = () => {
+    const problem = key.value.trim() ? keyProblem() : '';
+    keyMsg.textContent = problem;
+    key.setAttribute('aria-invalid', String(Boolean(problem)));
+  };
+  showKeyCheck();
   clearKey.addEventListener('click', () => {
     key.value = '';
     session.clear();
     syncClear();
+    showKeyCheck();
     status.textContent = 'Key removed from this tab.';
     key.focus();
+    key.dispatchEvent(new Event('input'));
   });
 
   form.append(pages, settings, progress, status);
@@ -1067,12 +1157,29 @@ function init(block) {
   // the form during or after a run never mixes two lists.
   const input = { mode: '', pairs: [], fileName: '' };
   let running = false;
-  const canStart = () => !running && input.pairs.length > 0;
+  // what Run analysis waits for ('' when it can run)
+  const blocker = () => {
+    if (!input.pairs.length) return 'Add at least one valid page.';
+    if (keyProblem()) return 'Enter a valid API key.';
+    if (!boxes.some((b) => b.checked)) return 'Select Mobile, Desktop or both.';
+    return '';
+  };
+  const canStart = () => !running && !blocker();
+  const updateRun = () => {
+    start.disabled = !canStart();
+    runHint.textContent = running ? '' : blocker();
+  };
+  key.addEventListener('input', () => {
+    syncClear();
+    showKeyCheck();
+    updateRun();
+  });
+  boxes.forEach((b) => b.addEventListener('change', updateRun));
 
   const execute = async (jobs, apiKey, previous) => {
     running = true;
     controller = new AbortController();
-    start.disabled = true;
+    updateRun();
     cancel.hidden = false;
     progress.hidden = false;
     progress.max = jobs.length;
@@ -1080,7 +1187,7 @@ function init(block) {
     status.textContent = `Starting ${jobs.length} request${jobs.length === 1 ? '' : 's'}…`;
     output.textContent = '';
 
-    const fresh = await runAll(jobs, apiKey, controller.signal, (d, t, note) => {
+    const { results: fresh, fatal } = await runAll(jobs, apiKey, controller, (d, t, note) => {
       progress.value = d;
       status.textContent = note || `Completed ${d} of ${t} requests`;
     });
@@ -1089,12 +1196,17 @@ function init(block) {
     running = false;
     cancel.hidden = true;
     progress.hidden = true;
-    start.disabled = !canStart();
+    updateRun();
+    if (fatal) {
+      status.textContent = '';
+      renderRunError(output, fatal);
+      return;
+    }
     status.textContent = controller.signal.aborted ? 'Cancelled. Showing partial results.' : '';
     const retryUnfinished = () => {
       const retryKey = key.value.trim();
-      if (!retryKey) {
-        status.textContent = 'Enter an API key to retry.';
+      if (checkApiKey(retryKey)) {
+        status.textContent = 'Enter a valid API key to retry.';
         key.focus();
         return;
       }
@@ -1110,53 +1222,48 @@ function init(block) {
     input.mode = parsed.mode;
     input.pairs = parsed.pairs;
     info.textContent = readyText(parsed);
-    info.dataset.tone = parsed.pairs.length ? 'ready' : 'warn';
-    start.disabled = !canStart();
+    info.dataset.tone = parsed.pairs.length ? 'ready' : 'error';
+    renderIssues(issues, parsed.issues);
+    updateRun();
+  };
+  // an input that can't be read at all (no address column, not a CSV file)
+  const showError = (message) => {
+    info.textContent = message;
+    info.dataset.tone = 'error';
+    renderIssues(issues, []);
+    updateRun();
+  };
+  const clearInput = () => {
+    input.pairs = [];
+    info.textContent = '';
+    renderIssues(issues, []);
+    updateRun();
   };
 
   file.addEventListener('change', async () => {
-    input.pairs = [];
-    start.disabled = true;
-    info.textContent = '';
+    clearInput();
     fileName.textContent = file.files[0]?.name || '';
     if (!file.files[0]) return;
     paste.value = '';
     try {
       show(await parseFile(file.files[0]), file.files[0].name);
     } catch (e) {
-      info.textContent = e.message;
-      info.dataset.tone = 'warn';
+      showError(e.message);
     }
   });
 
   paste.addEventListener('input', () => {
     file.value = '';
     fileName.textContent = '';
-    input.pairs = [];
-    start.disabled = true;
-    info.textContent = '';
+    clearInput();
     if (!paste.value.trim()) return;
-    try {
-      show(parseText(paste.value), 'pasted-urls');
-    } catch (e) {
-      info.textContent = e.message;
-      info.dataset.tone = 'warn';
-    }
+    show(parseText(paste.value), 'pasted-urls');
   });
 
   start.addEventListener('click', async () => {
     if (!canStart()) return;
     const apiKey = key.value.trim();
-    if (!apiKey) {
-      status.textContent = 'Enter an API key.';
-      key.focus();
-      return;
-    }
     const strategies = boxes.filter((b) => b.checked).map((b) => b.value);
-    if (!strategies.length) {
-      status.textContent = 'Select at least one strategy.';
-      return;
-    }
     session.set(apiKey);
 
     const urls = [...new Set(input.pairs.flatMap((p) => [p.source, p.eds]).filter(Boolean))];
@@ -1172,6 +1279,7 @@ function init(block) {
   });
 
   cancel.addEventListener('click', () => controller?.abort());
+  updateRun();
 }
 
 // Inside Experience Workspace (a frame) its own bar is above the app: a smaller top margin.

@@ -53,7 +53,8 @@ address and the EDS address on the same line, **separated by a comma**:
 https://www.example.com/about,https://main--mysite--myorg.aem.live/about
 ```
 
-Use the same layout on every line. A first line without an address (a header row) is ignored.
+Use the same layout on every line: the layout most lines use counts, and lines in the other
+layout are skipped. A first line without an address (a header row) is ignored.
 
 **Uploading a CSV file:** a comma-separated `.csv` file whose first row names the columns:
 
@@ -76,10 +77,17 @@ https://www.example.com/about,https://main--mysite--myorg.aem.live/about
 - Only commas separate values: in Excel, save the list with **File > Save As > CSV (Comma
   delimited)**. Excel files (`.xlsx`, `.xls`) aren't uploaded directly.
 - Column names are read in upper or lower case; `Live URL`, `AEM URL` and `URL` work too.
-- Lines without a valid `http://` or `https://` address are skipped, and the page says how many.
-  An address can't contain spaces. A page listed twice is scored once.
-- **Pages must be public.** Google loads each page itself, so pages behind a sign-in (for
-  example a protected `aem.page` preview) can't be scored.
+- **EDS addresses must use the aem.live address**, `https://<branch>--<repo>--<org>.aem.live`,
+  for example `https://main--mysite--myorg.aem.live/about`. `.aem.page`, other domains and
+  `http://` are skipped.
+- **Live addresses** can be any full address that starts with `https://` (or `http://`).
+- Lines that don't follow these rules are **skipped**, and a warning under the box lists each one
+  with its line number and the reason. The valid lines can still run. A page listed twice is
+  scored once.
+- **Run analysis** stays disabled until there is at least one valid page, a valid API key and
+  Mobile, Desktop or both; a note under the button says what's missing.
+- **Pages must be public.** Google loads each page itself, so pages behind a sign-in can't be
+  scored.
 - Addresses must be web pages: `.json` or `.plain.html` addresses fail.
 
 ![The (i) next to Pages: how to paste addresses or upload a CSV file, with a sample to download, and the requirements](screenshots/4-help.png)
@@ -102,11 +110,11 @@ first appears) and Speed Index.
   noise).
 - A pair is **Partial** when only one of its two pages could be scored; the reason is shown.
 
-**Why is SEO lower on `aem.page` and `aem.live`?** These Adobe preview addresses ask Google not to
-list them in search results, so Lighthouse takes points off SEO (usually down to about 69). That
-isn't a fault in the page, and it doesn't happen on the site's production address. The results say
-so when it applies. **For a fair live and EDS comparison, test the EDS pages on their production
-address**, or the EDS pages look worse on SEO than they are.
+**Why is SEO lower on `aem.live`?** These Adobe addresses ask Google not to list them in search
+results, so Lighthouse takes points off SEO (usually down to about 69). That isn't a fault in the
+page, and it doesn't happen on the site's production address. The results say so when it applies.
+In a live and EDS comparison the live pages aren't affected, so **read the SEO change with this
+in mind**: the EDS pages will score higher on their production address.
 
 **Field data:** when Google has real-visitor data for a page (from the Chrome UX Report), the
 Excel report adds it. New or low-traffic sites usually have none.
@@ -163,11 +171,15 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 |---|---|
 | "No address column found" | The first row is missing or its names differ: use `Source URL` and/or `EDS URL`, as in the sample file. A file saved with semicolons has the same problem: save it as **CSV (Comma delimited)**. |
 | "Upload a CSV file" | Excel files can't be uploaded: in Excel, choose **File > Save As > CSV (Comma delimited)**. |
-| "Use the same layout on every line" | Some lines have one address and others two: score them in separate runs, or complete the pairs. |
-| "line skipped: separate the two addresses with a comma" | Two addresses on a line are separated by a space or a tab: put a comma between them. |
+| "EDS address must use .aem.live, not .aem.page" / "must end with .aem.live" / "must be in the form …" | Use the page's aem.live address: `https://<branch>--<repo>--<org>.aem.live/…`. |
+| "Only one address" / "Two addresses, but the other lines have one" | Some lines have one address and others two: score them in separate runs, or complete the pairs. |
+| "Separate the two addresses with a comma" | Two addresses on a line are separated by a space or a tab: put a comma between them. |
+| "A Google API key starts with "AIza"" / "has 39 characters" | The key isn't complete or isn't a Google API key: copy it again from Google Cloud. |
 | `NOT_HTML` on a page | A temporary answer from the site to Google. The tool retries; if it stays, click **Retry unfinished requests**. |
-| HTTP 400, "invalid URL" | The address is wrong or not public: open it in a private browser window. |
-| HTTP 403, "key invalid" | A wrong key, the PageSpeed Insights API not enabled for the key's project, or a website restriction that doesn't include this site. |
-| HTTP 429 | Google's quota or rate limit: the tool slows down and retries; if it stays, try again later. |
+| "The API key isn't valid" (the run stops) | Check the key, or create a new one. |
+| "The API key doesn't allow this website" | The key's website restriction doesn't include this page: add the site in Google Cloud, or use another key. |
+| "The PageSpeed Insights API isn't enabled" | Enable the API for the key's Google Cloud project. |
+| "Google's request limit was reached" | The quota is used up or too many requests were sent (the tool retries first): wait and run again, or use another key. |
+| HTTP 400, "invalid URL" on one page | The address is wrong or not public: open it in a private browser window. |
 | "The Excel report could not be created" | The report's library didn't load: check your connection and click **Download Excel** again. |
 | Old behaviour after an update | Your browser kept an old copy: reload the page with Ctrl+Shift+R (Cmd+Shift+R on a Mac). |
