@@ -182,7 +182,7 @@ function resultColumns() {
     {
       header: 'TTI (ms)', width: 11, fmt: '#,##0', get: metric('interactive'),
     },
-    { header: 'HTTP Status', width: 11, get: (r) => r.res?.httpStatus },
+    { header: 'HTTP Status', width: 11, get: (r) => r.res?.pageStatus ?? r.res?.httpStatus },
     { header: 'Error Type', width: 20, get: (r) => r.res?.errorType },
     { header: 'Error Reason', width: 40, get: (r) => r.res?.error },
     { header: 'Timestamp', width: 22, get: (r) => r.res?.timestamp },

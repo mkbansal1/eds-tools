@@ -225,7 +225,64 @@ function parseText(text) {
 
 const fieldCell = (m) => (m ? `${m.percentile} / ${m.category}` : '');
 
+// HTTP status texts for the page errors we explain.
+const STATUS_TEXT = {
+  400: 'Bad Request',
+  401: 'Unauthorized',
+  403: 'Forbidden',
+  404: 'Not Found',
+  410: 'Gone',
+  429: 'Too Many Requests',
+  500: 'Internal Server Error',
+  502: 'Bad Gateway',
+  503: 'Service Unavailable',
+  504: 'Gateway Timeout',
+};
+const statusLabel = (code) => `${code}${STATUS_TEXT[code] ? ` ${STATUS_TEXT[code]}` : ''}`;
+
+// The HTTP status of the page Lighthouse loaded: its main document in the network requests (the
+// one at the final address, after redirects), or the "(Status code: 404)" of a run warning.
+function pageStatus(lh) {
+  const items = lh.audits?.['network-requests']?.details?.items || [];
+  const docs = items.filter((i) => i.resourceType === 'Document');
+  const finals = [lh.finalDisplayedUrl, lh.finalUrl, lh.mainDocumentUrl].filter(Boolean);
+  const main = docs.find((i) => finals.includes(i.url)) || docs[docs.length - 1];
+  if (typeof main?.statusCode === 'number' && main.statusCode > 0) return main.statusCode;
+  const warning = (lh.runWarnings || []).join(' ').match(/Status code: (\d{3})/i);
+  return warning ? Number(warning[1]) : null;
+}
+
+// Lighthouse scores whatever page comes back, also a "not found" page: a page that returned an
+// error status (or that Lighthouse couldn't load) is a failure, not a result.
+function pageProblem(lh) {
+  const runtime = lh.runtimeError;
+  const failedLoad = runtime?.code && runtime.code !== 'NO_ERROR';
+  const runtimeStatus = Number((runtime?.message || '').match(/Status code: (\d{3})/i)?.[1]) || null;
+  if (failedLoad && !runtimeStatus) {
+    return { errorType: runtime.code, error: runtime.message || runtime.code };
+  }
+  const status = runtimeStatus || pageStatus(lh);
+  const statusAudit = lh.audits?.['http-status-code'];
+  if ((status && status >= 400) || statusAudit?.score === 0) {
+    const label = status ? `HTTP ${statusLabel(status)}` : 'an error status';
+    return {
+      errorType: status ? `PAGE_HTTP_${status}` : 'PAGE_HTTP_ERROR',
+      error: `The page returned ${label}, so Lighthouse scored the error page instead of the real page.`,
+      pageStatus: status,
+    };
+  }
+  if (failedLoad) return { errorType: runtime.code, error: runtime.message || runtime.code };
+  return null;
+}
+
 function parseResult(json) {
+  const problem = pageProblem(json.lighthouseResult || {});
+  if (problem) {
+    return failure({
+      ...problem,
+      finalUrl: json.lighthouseResult?.finalDisplayedUrl || json.lighthouseResult?.finalUrl || '',
+    });
+  }
   const lh = json.lighthouseResult;
   const le = json.loadingExperience;
   const fm = le?.metrics || {};
@@ -718,6 +775,11 @@ const DEVICE = { mobile: 'Mobile', desktop: 'Desktop' };
 
 function errorAdvice(rec) {
   const t = `${rec.errorType} ${rec.error}`;
+  const page = rec.pageStatus;
+  if (page === 404 || page === 410) return 'The page isn\'t published at this address. Check the address (for an EDS page, that it is published on aem.live), then run it again.';
+  if (page === 401 || page === 403) return 'The page needs a sign-in or blocks Google. Only publicly accessible pages can be scored.';
+  if (page >= 500) return 'The site returned a server error for the page. Open it to check it, then run it again later.';
+  if (page >= 400 || rec.errorType === 'PAGE_HTTP_ERROR') return 'The page returned an error instead of its content. Open the address to check it, then run it again.';
   if (DOC_ERROR.test(t)) return 'Google\'s request for the page didn\'t get a normal web page back (for example a redirect loop, an error page or a slow server). Open the address in a private window to check it, then run it again.';
   if (rec.errorType === 'TIMEOUT') return 'Google took more than 2 minutes to score the page. Run it again later.';
   if (rec.errorType === 'NETWORK') return 'The request to Google didn\'t go through. Check your connection, then run again.';
@@ -727,6 +789,20 @@ function errorAdvice(rec) {
 }
 
 let rowErrorDialog = null;
+
+// "PageSpeed Insights returned an error on Mobile for the EDS page." or, when the pages
+// themselves answered with an error status, "The EDS page returned an error status on Mobile."
+function summaryOf(entries, strategy) {
+  const which = entries.length > 1
+    ? 'both pages'
+    : `the ${entries[0].label.replace(/^(Live|Page)/, (w) => w.toLowerCase())}`;
+  const fromPage = entries.every((e) => /^PAGE_HTTP_/.test(e.rec.errorType || ''));
+  if (fromPage) {
+    const subject = which.charAt(0).toUpperCase() + which.slice(1);
+    return `${subject} returned an error status on ${DEVICE[strategy]}, so there are no scores.`;
+  }
+  return `PageSpeed Insights returned an error on ${DEVICE[strategy]} for ${which}.`;
+}
 
 // entries: [{ label, url, rec }], the pages of a row that failed
 function showRowError(entries, strategy) {
@@ -738,8 +814,11 @@ function showRowError(entries, strategy) {
       ['Address', link(url, url)],
       ['Device', DEVICE[strategy]],
       ['Error', rec.errorType || 'Unknown'],
-      ...(rec.httpStatus ? [['HTTP status', String(rec.httpStatus)]] : []),
-      ['Google\'s message', el('code', '', rec.error || 'No message')],
+      ...(rec.pageStatus ? [['Page status', statusLabel(rec.pageStatus)]] : []),
+      ...(rec.httpStatus && !rec.pageStatus ? [['Google\'s HTTP status', String(rec.httpStatus)]] : []),
+      rec.pageStatus
+        ? ['What happened', rec.error]
+        : ['Google\'s message', el('code', '', rec.error || 'No message')],
     ]),
   ));
   body.push(callout('What to do', [...new Set(entries.map((e) => errorAdvice(e.rec)))]));
@@ -748,7 +827,7 @@ function showRowError(entries, strategy) {
   open.append(el('span', 'visually-hidden', ' (opens in a new tab)'));
   rowErrorDialog.fill({
     title: both ? 'These pages couldn\'t be scored' : 'This page couldn\'t be scored',
-    summary: `PageSpeed Insights returned an error on ${DEVICE[strategy]} for ${both ? 'both pages' : `the ${entries[0].label.replace(/^(Live|Page)/, (w) => w.toLowerCase())}`}.`,
+    summary: summaryOf(entries, strategy),
     icon: 'alert',
     body,
     action: open,

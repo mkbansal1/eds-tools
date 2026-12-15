@@ -108,6 +108,9 @@ first appears) and Speed Index.
 - In the table, **Change** is EDS minus live: green means the EDS page is better, red worse, grey
   about the same (within 2 points for scores and 5% for timings, which is normal run-to-run
   noise).
+- A page that answers with an error status (for example **404 Not Found**) counts as failed:
+  Lighthouse would otherwise score the site's "not found" page, which says nothing about the
+  real page.
 - A pair is **Partial** (orange) when only one of its two pages could be scored, and **Failed**
   (red) when neither could. The **(i)** at the start of the row shows Google's error and what to
   do.
@@ -176,6 +179,8 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 | "Only one address" / "Two addresses, but the other lines have one" | Some lines have one address and others two: score them in separate runs, or complete the pairs. |
 | "Separate the two addresses with a comma" | Two addresses on a line are separated by a space or a tab: put a comma between them. |
 | "A Google API key starts with "AIza"" / "has 39 characters" | The key isn't complete or isn't a Google API key: copy it again from Google Cloud. |
+| A red row, "Page status 404 Not Found" | The page doesn't exist at that address (Lighthouse would only have scored the "not found" page, so the tool shows no scores for it). Check the address and that the page is published on aem.live. |
+| A red row, "Page status 5xx" | The site returned a server error for the page: open it to check it, then run it again later. |
 | A red row, `NOT_HTML` | Google didn't get a normal web page back from the site (often temporary). Open the page in a private window to check it, then run it again. |
 | "The API key isn't valid" (the run stops) | Check the key, or create a new one. |
 | "The API key doesn't allow this website" | The key's website restriction doesn't include this page: add the site in Google Cloud, or use another key. |

@@ -129,9 +129,19 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      answer, timeout, network, 5xx, 400, other) and **Open the page**. After the run, the note
      says how many rows failed.
    - **Cancel** keeps the finished rows: "Cancelled: 2 of 6 pages finished."
-7. **Results:** `parseResult` keeps the four category scores (0 to 100), LCP, CLS, TBT, FCP,
+7. **Pages that answer with an error status** (`pageProblem`, after a 404 page came back with
+   scores): Lighthouse scores whatever page it gets, also a "not found" page, and PageSpeed
+   Insights answers 200. So a result counts as failed when
+   - `runtimeError` is set (Lighthouse couldn't load the page), or
+   - the page's status is 400 or more: the main document in `network-requests` (the one at the
+     final address, so a redirect 301 → 200 is fine), the "(Status code: 404)" of
+     `runtimeError` or `runWarnings`, or the SEO audit `http-status-code` failing.
+   The row is red with no scores; its popup shows "Page status 404 Not Found", what happened
+   and the advice (404/410: not published at this address; 401/403: sign-in or blocked; 5xx:
+   server error). The Excel "HTTP Status" column shows the page's status.
+8. **Results:** `parseResult` keeps the four category scores (0 to 100), LCP, CLS, TBT, FCP,
    Speed Index, TTI, Max Potential FID, the `is-crawlable` audit and CrUX field data.
-8. **Excel:** on **Download Excel**, `scripts/excel.js` and ExcelJS load (the button shows
+9. **Excel:** on **Download Excel**, `scripts/excel.js` and ExcelJS load (the button shows
    "Preparing Excel…"); if that fails, a message says so and the button comes back.
 
 No library reads the input (SheetJS was removed in Dec 2026, then Excel input altogether).
@@ -267,6 +277,10 @@ blocks storage, it stays in the field only.
     each URL requested once per device, also `NOT_HTML` (no retries); after the run, the failed
     pair red and the half-failed pair orange with their (i) popups (sections, facts, advice,
     Open the page; focus back on the (i)); Cancel keeps the finished rows;
+  - pages with an error status (mocked 200 answers): a 404 through `http-status-code` and
+    `network-requests`, a 404 only in `runWarnings`, a `runtimeError` with "(Status code: 500)",
+    a 503; all red with no scores and the right popup; a redirect 301 → 200 and a normal page
+    scored; the tiles averaging only the scored pages;
   - a `pairs` run with one failing live page: tiles, Partial status, the SEO note with its fair
     comparison sentence;
   - **Download Excel** (the file downloads; with a broken `window.ExcelJS` the error message
