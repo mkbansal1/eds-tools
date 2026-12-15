@@ -32,12 +32,12 @@ You need:
 2. **Enter your API key** on the right. The **(i)** next to it explains how to get and protect
    one.
 3. **Choose Mobile, Desktop or both** (both are ticked to start with).
-4. **Click Run analysis.** A thin progress line shows how far it has got. **Cancel** stops the run
-   and keeps what is done.
-5. **Read the results.** Switch between Mobile and Desktop above the score tiles.
-6. If some pages failed, or you cancelled, click **Retry N unfinished requests**: it runs only the
-   pages that failed or didn't start, and keeps the rest.
-7. Click **Download Excel** for the report.
+4. **Click Run analysis.** Each row of the results appears as soon as its pages are scored; the
+   score tiles show a loader until the whole run is done. **Cancel** stops the run and keeps
+   the rows already finished.
+5. **Read the results.** Switch between Mobile and Desktop above the score tiles. A red or orange
+   row couldn't be fully scored: select the **(i)** at its start for the reason and what to do.
+6. Click **Download Excel** for the report (available when the run ends).
 
 Each page takes about 13 seconds, two at a time: 30 pages on Mobile and Desktop take about
 8 minutes. Keep the tab open while it runs.
@@ -108,7 +108,9 @@ first appears) and Speed Index.
 - In the table, **Change** is EDS minus live: green means the EDS page is better, red worse, grey
   about the same (within 2 points for scores and 5% for timings, which is normal run-to-run
   noise).
-- A pair is **Partial** when only one of its two pages could be scored; the reason is shown.
+- A pair is **Partial** (orange) when only one of its two pages could be scored, and **Failed**
+  (red) when neither could. The **(i)** at the start of the row shows Google's error and what to
+  do.
 
 **Why is SEO lower on `aem.live`?** These Adobe addresses ask Google not to list them in search
 results, so Lighthouse takes points off SEO (usually down to about 69). That isn't a fault in the
@@ -129,8 +131,7 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 - **Dashboard**: pages and requests, successes and failures, average Mobile and Desktop scores,
   how the pages spread over the score bands, why requests failed, and the best and worst
   10 pages.
-- **Mobile Results / Desktop Results**: one row per page with its scores, timings, retries and any
-  error.
+- **Mobile Results / Desktop Results**: one row per page with its scores, timings and any error.
 - **Mobile / Desktop Detailed Metrics**: the Lighthouse version, the page's final address and the
   field data.
 
@@ -161,8 +162,8 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 - Keep the tab open: a run can't continue after the tab is closed.
 - Scores move a little from run to run (that's Lighthouse); compare averages over several pages
   rather than single numbers.
-- Google sometimes gets a temporary error from a page; the tool retries by itself, and
-  **Retry unfinished requests** is there for what's left.
+- Each page is requested once: Google's answers are slow, so the tool doesn't retry by itself.
+  If a page fails, check it (the **(i)** says what Google got) and run it again.
 - The tool doesn't find pages: give it the list.
 
 ## When something goes wrong
@@ -175,11 +176,11 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 | "Only one address" / "Two addresses, but the other lines have one" | Some lines have one address and others two: score them in separate runs, or complete the pairs. |
 | "Separate the two addresses with a comma" | Two addresses on a line are separated by a space or a tab: put a comma between them. |
 | "A Google API key starts with "AIza"" / "has 39 characters" | The key isn't complete or isn't a Google API key: copy it again from Google Cloud. |
-| `NOT_HTML` on a page | A temporary answer from the site to Google. The tool retries; if it stays, click **Retry unfinished requests**. |
+| A red row, `NOT_HTML` | Google didn't get a normal web page back from the site (often temporary). Open the page in a private window to check it, then run it again. |
 | "The API key isn't valid" (the run stops) | Check the key, or create a new one. |
 | "The API key doesn't allow this website" | The key's website restriction doesn't include this page: add the site in Google Cloud, or use another key. |
 | "The PageSpeed Insights API isn't enabled" | Enable the API for the key's Google Cloud project. |
-| "Google's request limit was reached" | The quota is used up or too many requests were sent (the tool retries first): wait and run again, or use another key. |
+| "Google's request limit was reached" | The quota is used up or too many requests were sent: wait and run again, or use another key. |
 | HTTP 400, "invalid URL" on one page | The address is wrong or not public: open it in a private browser window. |
 | "The Excel report could not be created" | The report's library didn't load: check your connection and click **Download Excel** again. |
 | Old behaviour after an update | Your browser kept an old copy: reload the page with Ctrl+Shift+R (Cmd+Shift+R on a Mac). |

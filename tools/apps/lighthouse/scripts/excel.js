@@ -54,7 +54,7 @@ function colLetter(n) {
 }
 
 function statusOf(res) {
-  if (!res) return 'Skipped';
+  if (!res) return 'Not run';
   return res.status === 'ok' ? 'Success' : 'Failed';
 }
 
@@ -182,7 +182,6 @@ function resultColumns() {
     {
       header: 'TTI (ms)', width: 11, fmt: '#,##0', get: metric('interactive'),
     },
-    { header: 'Retry Count', width: 11, get: (r) => r.res?.retries ?? 0 },
     { header: 'HTTP Status', width: 11, get: (r) => r.res?.httpStatus },
     { header: 'Error Type', width: 20, get: (r) => r.res?.errorType },
     { header: 'Error Reason', width: 40, get: (r) => r.res?.error },
@@ -296,16 +295,16 @@ function buildDashboard(wb, state, items, urls, seoNote) {
   sub.font = { italic: true, size: 10, color: { argb: C.muted } };
 
   const done = items.filter((i) => i.res?.status === 'ok');
-  const failedCount = items.length - done.length;
+  const failedCount = items.filter((i) => i.res?.status === 'failed').length;
+  const notRun = items.filter((i) => !i.res).length;
   const perfOf = (s) => done.filter((i) => i.strategy === s).map((i) => i.res.scores.performance);
   const perfAvg = (s) => avgOf(perfOf(s));
-  const retries = items.reduce((a, i) => a + (i.res?.retries || 0), 0);
 
   setTile(ws, 'A', 'Total URLs', urls.length);
   setTile(ws, 'B', 'Analyses', items.length);
   setTile(ws, 'C', 'Successful', done.length, C.success);
   setTile(ws, 'D', 'Failed', failedCount, failedCount > 0 ? C.failed : C.tileBg);
-  setTile(ws, 'E', 'Total Retries', retries);
+  setTile(ws, 'E', 'Not run', notRun);
   setTile(ws, 'F', 'Desktop Perf', perfAvg('desktop') ?? 'n/a');
   setTile(ws, 'G', 'Mobile Perf', perfAvg('mobile') ?? 'n/a');
   setTile(ws, 'H', 'Success %', items.length ? Math.round((done.length / items.length) * 100) : 0);

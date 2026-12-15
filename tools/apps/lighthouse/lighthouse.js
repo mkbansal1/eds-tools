@@ -27,16 +27,13 @@ import {
 
 // Google's PSI endpoint is a fixed public API, so it is a constant.
 const PSI_ENDPOINT = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed';
+// Each request is sent once (no automatic retries: Google's answers are slow, and a retry
+// rarely helps); 2 at a time, at least 250 ms apart, 2 minutes at most.
 const CONCURRENCY = 2;
-// Pacing and retry values mirror the pagespeed-lighthouse CLI defaults.
 const MIN_SPACING_MS = 250;
-const MAX_RETRIES = 4;
-const RETRY_BASE_MS = 1000;
-const RETRY_MAX_MS = 60000;
-const DOC_RETRIES = 2;
-const RETRY_PASS_WAITS_MS = [30000, 60000];
-const TRANSIENT_DOC_ERROR = /NOT_HTML|FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST/;
 const TIMEOUT_MS = 120000;
+// Google got no normal web page back from the site.
+const DOC_ERROR = /NOT_HTML|FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST/;
 
 const SRC_ALIASES = ['source url', 'live url', 'source', 'live'];
 const EDS_ALIASES = ['eds url', 'eds', 'aem url'];
@@ -92,12 +89,7 @@ const session = {
 
 const failure = (fields) => ({ status: 'failed', timestamp: new Date().toISOString(), ...fields });
 
-function backoff(retriesDone) {
-  const capped = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** retriesDone);
-  return Math.floor(capped / 2 + (Math.random() * capped) / 2);
-}
-
-// Spaces request starts and lets one throttled request pause all workers.
+// Spaces request starts.
 function createGate() {
   let next = 0;
   return {
@@ -106,9 +98,6 @@ function createGate() {
       const at = Math.max(next, now);
       next = at + MIN_SPACING_MS;
       if (at > now) await sleep(at - now);
-    },
-    pause(ms) {
-      next = Math.max(next, Date.now() + ms);
     },
   };
 }
@@ -236,7 +225,7 @@ function parseText(text) {
 
 const fieldCell = (m) => (m ? `${m.percentile} / ${m.category}` : '');
 
-function parseResult(json, retries) {
+function parseResult(json) {
   const lh = json.lighthouseResult;
   const le = json.loadingExperience;
   const fm = le?.metrics || {};
@@ -245,7 +234,6 @@ function parseResult(json, retries) {
     scores: {},
     metrics: {},
     displays: {},
-    retries,
     httpStatus: 200,
     timestamp: new Date().toISOString(),
     lighthouseVersion: lh.lighthouseVersion || '',
@@ -299,16 +287,22 @@ function fatalKind(httpStatus, reasons, msg) {
   return '';
 }
 
-async function callPsi(url, strategy, key, signal, gate, attempt = 0) {
+async function callPsi(url, strategy, key, signal, gate) {
   await gate.wait();
+  if (signal.aborted) return failure({ error: 'Cancelled', errorType: 'CANCELLED' });
   const params = new URLSearchParams({ url, strategy, key });
   SCORE_KEYS.forEach(([k]) => params.append('category', k));
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-  signal.addEventListener('abort', () => ctrl.abort(), { once: true });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    ctrl.abort();
+  }, TIMEOUT_MS);
+  const onAbort = () => ctrl.abort();
+  signal.addEventListener('abort', onAbort, { once: true });
   try {
     const resp = await fetch(`${PSI_ENDPOINT}?${params}`, { signal: ctrl.signal });
-    if (resp.ok) return parseResult(await resp.json(), attempt);
+    if (resp.ok) return parseResult(await resp.json());
     let msg = `HTTP ${resp.status}`;
     let type = `HTTP_${resp.status}`;
     let reasons = [];
@@ -324,83 +318,47 @@ async function callPsi(url, strategy, key, signal, gate, attempt = 0) {
     } catch (e) {
       // keep the HTTP status message
     }
-    // aem.live can briefly answer Google with a non-HTML page; PSI reports it as HTTP 400.
-    const transientDoc = resp.status === 400 && TRANSIENT_DOC_ERROR.test(msg);
-    const retryable = resp.status === 429 || resp.status >= 500 || transientDoc;
-    const limit = transientDoc ? DOC_RETRIES : MAX_RETRIES;
-    if (retryable && attempt < limit && !signal.aborted) {
-      const delay = transientDoc ? (attempt + 1) * 5000 : backoff(attempt);
-      if (resp.status === 429) gate.pause(delay);
-      await sleep(delay);
-      return callPsi(url, strategy, key, signal, gate, attempt + 1);
-    }
     return failure({
       error: msg,
       errorType: type,
       httpStatus: resp.status,
-      retries: attempt,
-      fatal: transientDoc ? '' : fatalKind(resp.status, reasons, msg),
+      fatal: DOC_ERROR.test(msg) ? '' : fatalKind(resp.status, reasons, msg),
     });
   } catch (e) {
-    if (signal.aborted) return failure({ error: 'Cancelled', errorType: 'CANCELLED', retries: attempt });
-    if (attempt < MAX_RETRIES) {
-      await sleep(backoff(attempt));
-      return callPsi(url, strategy, key, signal, gate, attempt + 1);
+    if (timedOut) {
+      return failure({ error: 'Google took longer than 2 minutes to answer.', errorType: 'TIMEOUT' });
     }
-    return failure({ error: e.message, errorType: 'NETWORK', retries: attempt });
+    if (signal.aborted) return failure({ error: 'Cancelled', errorType: 'CANCELLED' });
+    return failure({ error: `The request to Google failed (${e.message}).`, errorType: 'NETWORK' });
   } finally {
     clearTimeout(timer);
+    signal.removeEventListener('abort', onAbort);
   }
 }
 
-// Runs the jobs; stops them all on the first fatal error (see FATAL).
-async function runAll(jobs, key, controller, onProgress) {
+// Runs the jobs, writing each result into `results` as it arrives (onResult is called after
+// each); stops them all on the first fatal error (see FATAL). Cancelled requests are left out.
+async function runAll(jobs, key, controller, results, onResult) {
   const { signal } = controller;
-  const results = {};
   const gate = createGate();
-  let done = 0;
+  const queue = [...jobs];
   let fatal = null;
-  const runPass = async (list, isSecondPass) => {
-    const queue = [...list];
-    const worker = async () => {
-      const job = queue.shift();
-      if (!job || signal.aborted) return;
-      const rec = await callPsi(job.url, job.strategy, key, signal, gate);
+  const worker = async () => {
+    const job = queue.shift();
+    if (!job || signal.aborted) return;
+    const rec = await callPsi(job.url, job.strategy, key, signal, gate);
+    if (rec.errorType !== 'CANCELLED') {
       results[resultKey(job.strategy, job.url)] = rec;
       if (rec.fatal && !fatal) {
         fatal = rec;
         controller.abort();
       }
-      if (!isSecondPass) {
-        done += 1;
-        onProgress(done, jobs.length, '');
-      }
-      await worker();
-    };
-    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+      onResult();
+    }
+    await worker();
   };
-
-  await runPass(jobs, false);
-
-  // The site can fail a burst of Google fetches that succeed again shortly after.
-  const pending = () => jobs.filter((j) => {
-    const rec = results[resultKey(j.strategy, j.url)];
-    return rec?.status === 'failed' && TRANSIENT_DOC_ERROR.test(rec.error || '');
-  });
-  const passes = RETRY_PASS_WAITS_MS.map((ms, i) => ({ ms, n: i + 1 }));
-  await passes.reduce(async (prev, { ms, n }) => {
-    await prev;
-    const failed = pending();
-    if (!failed.length || signal.aborted) return;
-    const count = failed.length;
-    const wait = ms / 1000;
-    onProgress(done, jobs.length, `Waiting ${wait}s, then retrying ${count} failed (pass ${n})`);
-    await sleep(ms);
-    if (signal.aborted) return;
-    onProgress(done, jobs.length, `Retrying ${count} failed request(s) (pass ${n})`);
-    await runPass(failed, true);
-  }, Promise.resolve());
-  return { results, fatal };
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  return { fatal };
 }
 
 // A run stopped by a fatal error: one message instead of the results.
@@ -452,6 +410,8 @@ function compareValues(group, live, eds, decimals = 0) {
   };
 }
 
+const ROW_CLASS = { Failed: 'row-failed', Partial: 'row-partial' };
+
 function pairStatus(live, eds) {
   const ok = [live, eds].filter((r) => r?.status === 'ok').length;
   if (ok === 2) return 'Success';
@@ -470,10 +430,8 @@ function buildComparison(state, getResult) {
         source: p.source,
         eds: p.eds,
         status: pairStatus(live, eds),
-        errors: [
-          live?.status === 'ok' ? '' : `Live: ${live?.error || 'no result'}`,
-          eds?.status === 'ok' ? '' : `EDS: ${eds?.error || 'no result'}`,
-        ].filter(Boolean),
+        liveResult: live,
+        edsResult: eds,
         scores: SCORE_KEYS.map(([k]) => compareValues(
           'score',
           live?.scores?.[k],
@@ -581,18 +539,7 @@ function vitalCell(c, key) {
   return td;
 }
 
-function statusCell(r) {
-  const td = el('td', `status-cell ${r.status.toLowerCase()}`, r.status);
-  r.errors.forEach((msg) => td.append(el('div', 'err', msg)));
-  return td;
-}
-
-function drawPairs(tiles, legend, tableWrap, comparison, active) {
-  const { rows, stats } = comparison.strategies[active];
-  stats.forEach((st) => tiles.append(pairTile(st)));
-  legend.textContent = 'Change = EDS minus Live. Green: EDS is better. Red: EDS is worse. '
-    + 'Grey: within noise (2 points for scores, 5% for timings). Timings show Live \u2192 EDS.';
-
+function drawPairs(tableWrap, rows, rowErrorButton) {
   const th = (text, rowSpan, colSpan, cls = '') => {
     const e = el('th', cls, text);
     if (rowSpan) e.rowSpan = rowSpan;
@@ -613,8 +560,10 @@ function drawPairs(tiles, legend, tableWrap, comparison, active) {
 
   const body = el('tbody');
   rows.forEach((r) => {
-    const tr = el('tr');
-    tr.append(pageCell(r));
+    const tr = el('tr', ROW_CLASS[r.status] || '');
+    const page = pageCell(r);
+    if (r.status !== 'Success') page.prepend(rowErrorButton(r));
+    tr.append(page);
     r.scores.forEach((c) => {
       const live = el('td');
       live.append(badge(c.live));
@@ -625,7 +574,7 @@ function drawPairs(tiles, legend, tableWrap, comparison, active) {
       tr.append(live, eds, change);
     });
     r.vitals.forEach((c, i) => tr.append(vitalCell(c, METRIC_KEYS[i][0])));
-    tr.append(statusCell(r));
+    tr.append(el('td', `status-cell ${r.status.toLowerCase()}`, r.status));
     body.append(tr);
   });
   const table = el('table', 'cmp-table');
@@ -661,86 +610,241 @@ async function downloadExcel(state) {
   await downloadWorkbook(ExcelJS, state, getResult, comparison, seoNote(state, getResult));
 }
 
-// The run's requests with no successful result: failed, or never started (Cancel).
-const unfinishedJobs = (state) => state.jobs
-  .filter((j) => state.results[resultKey(j.strategy, j.url)]?.status !== 'ok');
+// Dialogs: a header (icon, title, summary), a body and a footer with Close and an action.
+// Opened with showModal(): Esc, Close or a click outside closes it, and focus returns.
+const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
+const ICONS = {
+  pages: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M7 5h9M7 10h9M7 15h9"/><circle cx="3.5" cy="5" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="15" r="1" fill="currentColor" stroke="none"/></svg>',
+  key: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="13.5" r="3.5"/><path d="M9 11l7.5-7.5M14 6l2 2M12 8l1.5 1.5"/></svg>',
+  alert: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 2.5 16.5h15z"/><path d="M10 8.5v3.5M10 14.5v.01"/></svg>',
+};
 
-function renderResults(container, state, onRetry) {
+function makeDialog(id, tone = '') {
+  const dialog = el('dialog', `lhx-dialog ${tone}`.trim());
+  dialog.id = id;
+  dialog.setAttribute('closedby', 'any');
+  dialog.setAttribute('aria-labelledby', `${id}-title`);
+  dialog.setAttribute('aria-describedby', `${id}-summary`);
+
+  const head = el('div', 'lhx-dialog-head');
+  const iconEl = el('span', 'lhx-dialog-icon');
+  const heading = el('div', 'lhx-dialog-heading');
+  const h = el('h2');
+  h.id = `${id}-title`;
+  const sum = el('p');
+  sum.id = `${id}-summary`;
+  heading.append(h, sum);
+  const x = el('button', 'lhx-dialog-x', '×');
+  x.type = 'button';
+  x.setAttribute('aria-label', 'Close');
+  x.addEventListener('click', () => dialog.close());
+  head.append(iconEl, heading, x);
+
+  const content = el('div', 'lhx-dialog-body');
+  const foot = el('div', 'lhx-dialog-foot');
+  const close = el('button', 'lhx-btn', 'Close');
+  close.type = 'button';
+  close.addEventListener('click', () => dialog.close());
+
+  dialog.append(head, content, foot);
+  // Safari doesn't support closedby yet: close on a click on the backdrop.
+  if (!supportsClosedBy) {
+    dialog.addEventListener('click', (ev) => {
+      if (ev.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      const inside = r.top <= ev.clientY && ev.clientY <= r.bottom
+        && r.left <= ev.clientX && ev.clientX <= r.right;
+      if (!inside) dialog.close();
+    });
+  }
+  document.body.append(dialog);
+
+  const fill = ({
+    title, summary, icon, body, action,
+  }) => {
+    iconEl.innerHTML = ICONS[icon];
+    h.textContent = title;
+    sum.textContent = summary;
+    content.replaceChildren(...body);
+    foot.replaceChildren(close, ...(action ? [action] : []));
+  };
+  return { dialog, fill };
+}
+
+// An (i) button that opens a help popup.
+function helpDialog(id, content) {
+  const { dialog, fill } = makeDialog(id);
+  fill(content);
+  const btn = el('button', 'info-btn', 'i');
+  btn.type = 'button';
+  btn.setAttribute('aria-label', content.title);
+  btn.setAttribute('aria-haspopup', 'dialog');
+  btn.addEventListener('click', () => dialog.showModal());
+  return btn;
+}
+
+// Building blocks for the dialogs
+const para = (...parts) => {
+  const e = el('p');
+  e.append(...parts);
+  return e;
+};
+const section = (title, ...nodes) => {
+  const e = el('section', 'lhx-section');
+  e.append(el('h3', '', title), ...nodes);
+  return e;
+};
+const callout = (title, items) => {
+  const e = el('div', 'lhx-callout');
+  const ul = el('ul');
+  items.forEach((t) => ul.append(el('li', '', t)));
+  e.append(el('h3', '', title), ul);
+  return e;
+};
+// Label / value pairs.
+const facts = (rows) => {
+  const dl = el('dl', 'lhx-facts');
+  rows.forEach(([label, value]) => {
+    const dd = el('dd');
+    dd.append(value);
+    dl.append(el('dt', '', label), dd);
+  });
+  return dl;
+};
+
+/* ---------- a failed row: what went wrong, in a popup ---------- */
+
+const DEVICE = { mobile: 'Mobile', desktop: 'Desktop' };
+
+function errorAdvice(rec) {
+  const t = `${rec.errorType} ${rec.error}`;
+  if (DOC_ERROR.test(t)) return 'Google\'s request for the page didn\'t get a normal web page back (for example a redirect loop, an error page or a slow server). Open the address in a private window to check it, then run it again.';
+  if (rec.errorType === 'TIMEOUT') return 'Google took more than 2 minutes to score the page. Run it again later.';
+  if (rec.errorType === 'NETWORK') return 'The request to Google didn\'t go through. Check your connection, then run again.';
+  if (rec.httpStatus >= 500) return 'PageSpeed Insights had a temporary problem. Run the page again later.';
+  if (rec.httpStatus === 400) return 'Google couldn\'t load or score the address. Check that it is correct and publicly accessible.';
+  return 'Run the page again later. If it keeps failing, open the address in a browser to check it.';
+}
+
+let rowErrorDialog = null;
+
+// entries: [{ label, url, rec }], the pages of a row that failed
+function showRowError(entries, strategy) {
+  rowErrorDialog = rowErrorDialog || makeDialog('lh-row-error', 'error');
+  const both = entries.length > 1;
+  const body = entries.map(({ label, url, rec }) => section(
+    label,
+    facts([
+      ['Address', link(url, url)],
+      ['Device', DEVICE[strategy]],
+      ['Error', rec.errorType || 'Unknown'],
+      ...(rec.httpStatus ? [['HTTP status', String(rec.httpStatus)]] : []),
+      ['Google\'s message', el('code', '', rec.error || 'No message')],
+    ]),
+  ));
+  body.push(callout('What to do', [...new Set(entries.map((e) => errorAdvice(e.rec)))]));
+  const open = link('Open the page', entries[0].url);
+  open.className = 'lhx-btn primary';
+  open.append(el('span', 'visually-hidden', ' (opens in a new tab)'));
+  rowErrorDialog.fill({
+    title: both ? 'These pages couldn\'t be scored' : 'This page couldn\'t be scored',
+    summary: `PageSpeed Insights returned an error on ${DEVICE[strategy]} for ${both ? 'both pages' : `the ${entries[0].label.replace(/^(Live|Page)/, (w) => w.toLowerCase())}`}.`,
+    icon: 'alert',
+    body,
+    action: open,
+  });
+  rowErrorDialog.dialog.showModal();
+}
+
+// The (i) at the start of a failed row.
+function errorButton(entries, strategy, focusKey) {
+  const btn = el('button', 'row-error-btn', 'i');
+  btn.type = 'button';
+  btn.dataset.focusKey = focusKey;
+  btn.setAttribute('aria-label', 'Why this row failed');
+  btn.setAttribute('aria-haspopup', 'dialog');
+  btn.addEventListener('click', () => showRowError(entries, strategy));
+  return btn;
+}
+
+/* ---------- the results: rows as they finish, the tiles when the run ends ---------- */
+
+// A tile while the run is going: its label, and a shimmer where the numbers will be.
+function loadingTile(label) {
+  const tile = el('div', 'tile loading');
+  const value = el('span', 'skeleton skeleton-value');
+  const sub = el('span', 'skeleton skeleton-sub');
+  value.setAttribute('aria-hidden', 'true');
+  sub.setAttribute('aria-hidden', 'true');
+  tile.append(el('span', 'tile-label', label), value, sub);
+  return tile;
+}
+
+function listTiles(tiles, state, active) {
+  const primary = state.mode === 'source' ? 'Live' : 'EDS';
+  const ok = state.pairs
+    .map((p) => state.results[resultKey(active, p.eds || p.source)])
+    .filter((r) => r?.status === 'ok');
+  SCORE_KEYS.forEach(([k, n]) => {
+    const vals = ok.map((r) => r.scores[k]).filter((v) => typeof v === 'number');
+    const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+    const tile = el('div', `tile ${scoreClass(avg)}`);
+    tile.append(el('span', 'tile-value', avg ?? 'n/a'), el('span', 'tile-label', `Avg ${primary} ${n}`));
+    tiles.append(tile);
+  });
+}
+
+function drawList(tableWrap, state, active, rows) {
+  const table = el('table');
+  const thead = el('thead');
+  const head = el('tr');
+  ['Page', ...SCORE_KEYS.map(([, n]) => n), ...METRIC_KEYS.map(([, n]) => n), 'Status']
+    .forEach((c) => head.append(el('th', '', c)));
+  thead.append(head);
+  const body = el('tbody');
+  rows.forEach(({ p, i }) => {
+    const url = p.eds || p.source;
+    const res = state.results[resultKey(active, url)];
+    const failed = res.status === 'failed';
+    const tr = el('tr', failed ? 'row-failed' : '');
+    const td = el('td', 'page-cell');
+    if (failed) td.append(errorButton([{ label: 'Page', url, rec: res }], active, `err-${i}`));
+    td.append(link(url, url));
+    tr.append(td);
+    SCORE_KEYS.forEach(([k]) => {
+      const c = el('td');
+      c.append(badge(res.scores?.[k]));
+      tr.append(c);
+    });
+    METRIC_KEYS.forEach(([k]) => tr.append(el('td', '', res.metrics?.[k] ?? '')));
+    tr.append(el('td', `status-cell ${failed ? 'failed' : 'ok'}`, failed ? 'Failed' : 'Scored'));
+    body.append(tr);
+  });
+  table.append(thead, body);
+  tableWrap.append(table);
+}
+
+// phase: 'running' (rows so far, tiles loading), 'done' or 'cancelled'
+function renderResults(container, state, phase) {
+  // keep the table's sideways scroll and the focused control across updates
+  const prevScroll = container.querySelector('.table-wrap')?.scrollLeft || 0;
+  const focusKey = container.contains(document.activeElement)
+    ? document.activeElement.dataset.focusKey : '';
   container.textContent = '';
-  let active = state.strategies[0];
+  const running = phase === 'running';
+  const active = state.active || state.strategies[0];
+  const get = (s, u) => state.results[resultKey(s, u)];
+  const pairs = state.mode === 'pairs';
 
   const tabs = el('div', 'tabs');
-  const tiles = el('div', 'tiles');
-  const legend = el('p', 'legend');
-  const tableWrap = el('div', 'table-wrap');
-
-  const drawList = () => {
-    tiles.textContent = '';
-    legend.textContent = '';
-    tableWrap.textContent = '';
-    const primary = state.mode === 'source' ? 'Live' : 'EDS';
-    const edsRes = state.pairs
-      .map((p) => state.results[resultKey(active, p.eds || p.source)])
-      .filter((r) => r?.status === 'ok');
-    SCORE_KEYS.forEach(([k, n]) => {
-      const vals = edsRes.map((r) => r.scores[k]).filter((v) => typeof v === 'number');
-      const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
-      const tile = el('div', `tile ${scoreClass(avg)}`);
-      tile.append(el('span', 'tile-value', avg ?? 'n/a'), el('span', 'tile-label', `Avg ${primary} ${n}`));
-      tiles.append(tile);
-    });
-
-    const table = el('table');
-    const thead = el('thead');
-    const head = el('tr');
-    ['Page', ...SCORE_KEYS.map(([, n]) => n), ...METRIC_KEYS.map(([, n]) => n), 'Status']
-      .forEach((c) => head.append(el('th', '', c)));
-    thead.append(head);
-    const body = el('tbody');
-    state.pairs.forEach((p) => {
-      const url = p.eds || p.source;
-      const res = state.results[resultKey(active, url)];
-      const tr = el('tr');
-      const td = el('td');
-      td.append(link(url, url));
-      tr.append(td);
-      SCORE_KEYS.forEach(([k]) => {
-        const c = el('td');
-        c.append(badge(res?.scores?.[k]));
-        tr.append(c);
-      });
-      METRIC_KEYS.forEach(([k]) => tr.append(el('td', '', res?.metrics?.[k] ?? '')));
-      let status = 'Not run';
-      if (res?.status === 'ok') status = 'Scored';
-      else if (res?.status === 'failed') status = `Failed: ${res.error}`;
-      tr.append(el('td', `status-cell ${res?.status || 'skipped'}`, status));
-      body.append(tr);
-    });
-    table.append(thead, body);
-    tableWrap.append(table);
-  };
-
-  const comparison = state.mode === 'pairs'
-    ? buildComparison(state, (s, u) => state.results[resultKey(s, u)])
-    : null;
-  const draw = () => {
-    if (!comparison) {
-      drawList();
-      return;
-    }
-    tiles.textContent = '';
-    tableWrap.textContent = '';
-    drawPairs(tiles, legend, tableWrap, comparison, active);
-  };
-
   state.strategies.forEach((s) => {
-    const btn = el('button', 'tab small', s === 'mobile' ? 'Mobile' : 'Desktop');
+    const btn = el('button', 'tab small', DEVICE[s]);
     btn.type = 'button';
+    btn.dataset.focusKey = `tab-${s}`;
     btn.setAttribute('aria-pressed', s === active);
     btn.addEventListener('click', () => {
-      active = s;
-      tabs.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-pressed', t === btn));
-      draw();
+      state.active = s;
+      renderResults(container, state, phase);
     });
     tabs.append(btn);
   });
@@ -751,6 +855,9 @@ function renderResults(container, state, onRetry) {
   dlError.hidden = true;
   const dl = el('button', 'primary small', 'Download Excel');
   dl.type = 'button';
+  dl.dataset.focusKey = 'download';
+  dl.disabled = running;
+  if (running) dl.title = 'Available when the run ends';
   dl.addEventListener('click', async () => {
     dl.disabled = true;
     dl.textContent = 'Preparing Excel…';
@@ -766,101 +873,78 @@ function renderResults(container, state, onRetry) {
     }
   });
   actions.append(dl);
-
-  // Failed requests, and those a Cancel stopped before they started, can be run again.
-  const unfinished = unfinishedJobs(state).length;
-  if (unfinished) {
-    const retry = el('button', 'small', `Retry ${unfinished} unfinished request${unfinished === 1 ? '' : 's'}`);
-    retry.type = 'button';
-    retry.title = 'Runs again the requests that failed or were skipped, and keeps the others';
-    retry.addEventListener('click', onRetry);
-    actions.append(retry);
-  }
-
   const toolbar = el('div', 'toolbar');
   toolbar.append(tabs, actions);
-  const note = seoNote(state, (s, u) => state.results[resultKey(s, u)]);
-  container.append(toolbar, dlError, tiles);
-  if (note) container.append(el('p', 'seo-note', note));
-  container.append(legend, tableWrap);
-  draw();
-}
+  container.append(toolbar, dlError);
 
-// Help popups: an (i) button opens a modal dialog with a header (icon, title, summary), the
-// help, and a footer with the main action and Close. Esc, Close or a click outside closes it;
-// focus then returns to the button.
-const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
-const ICONS = {
-  pages: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M7 5h9M7 10h9M7 15h9"/><circle cx="3.5" cy="5" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="15" r="1" fill="currentColor" stroke="none"/></svg>',
-  key: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="13.5" r="3.5"/><path d="M9 11l7.5-7.5M14 6l2 2M12 8l1.5 1.5"/></svg>',
-};
+  // the rows of this device that are finished (Cancel leaves some without a result),
+  // in the list's order
+  const comparison = pairs ? buildComparison(state, get) : null;
+  const done = state.pairs
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => (pairs
+      ? Boolean(get(active, p.source) && get(active, p.eds))
+      : Boolean(get(active, p.eds || p.source))));
 
-function helpDialog(id, {
-  title, summary, icon, body, action,
-}) {
-  const dialog = el('dialog', 'lhx-dialog');
-  dialog.id = id;
-  dialog.setAttribute('closedby', 'any');
-  dialog.setAttribute('aria-labelledby', `${id}-title`);
-  dialog.setAttribute('aria-describedby', `${id}-summary`);
-
-  const head = el('div', 'lhx-dialog-head');
-  const iconEl = el('span', 'lhx-dialog-icon');
-  iconEl.innerHTML = ICONS[icon];
-  const heading = el('div', 'lhx-dialog-heading');
-  const h = el('h2', '', title);
-  h.id = `${id}-title`;
-  const sum = el('p', '', summary);
-  sum.id = `${id}-summary`;
-  heading.append(h, sum);
-  const x = el('button', 'lhx-dialog-x', '×');
-  x.type = 'button';
-  x.setAttribute('aria-label', 'Close');
-  x.addEventListener('click', () => dialog.close());
-  head.append(iconEl, heading, x);
-
-  const content = el('div', 'lhx-dialog-body');
-  content.append(...body);
-
-  const foot = el('div', 'lhx-dialog-foot');
-  const close = el('button', 'lhx-btn', 'Close');
-  close.type = 'button';
-  close.addEventListener('click', () => dialog.close());
-  foot.append(close, action);
-
-  dialog.append(head, content, foot);
-  // Safari doesn't support closedby yet: close on a click on the backdrop.
-  if (!supportsClosedBy) {
-    dialog.addEventListener('click', (ev) => {
-      if (ev.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      const inside = r.top <= ev.clientY && ev.clientY <= r.bottom
-        && r.left <= ev.clientX && ev.clientX <= r.right;
-      if (!inside) dialog.close();
-    });
+  const tiles = el('div', 'tiles');
+  if (running) {
+    tiles.setAttribute('aria-busy', 'true');
+    const labels = pairs
+      ? SCORE_KEYS.map(([, n]) => `${n} (Live → EDS)`)
+      : SCORE_KEYS.map(([, n]) => `Avg ${state.mode === 'source' ? 'Live' : 'EDS'} ${n}`);
+    tiles.append(...labels.map(loadingTile), el('span', 'visually-hidden', 'The averages appear when the run ends.'));
+  } else if (pairs) {
+    comparison.strategies[active].stats.forEach((st) => tiles.append(pairTile(st)));
+  } else {
+    listTiles(tiles, state, active);
   }
-  document.body.append(dialog);
+  container.append(tiles);
 
-  const btn = el('button', 'info-btn', 'i');
-  btn.type = 'button';
-  btn.setAttribute('aria-label', title);
-  btn.setAttribute('aria-haspopup', 'dialog');
-  btn.addEventListener('click', () => dialog.showModal());
-  return btn;
+  const unit = pairs ? 'page pairs' : 'pages';
+  const failedRows = done.filter(({ p, i }) => (pairs
+    ? comparison.strategies[active].rows[i].status !== 'Success'
+    : get(active, p.eds || p.source).status === 'failed')).length;
+  let note = '';
+  if (running) note = `${done.length} of ${state.pairs.length} ${unit} finished on ${DEVICE[active]}. The others appear as they finish.`;
+  else if (phase === 'cancelled') note = `Cancelled: ${done.length} of ${state.pairs.length} ${unit} finished.`;
+  if (!running && failedRows) note += `${note ? ' ' : ''}${failedRows} row${failedRows === 1 ? '' : 's'} failed: select the (i) at the start of the row for the reason.`;
+  if (note) {
+    const p = el('p', `run-note${running ? ' running' : ''}`, note);
+    p.setAttribute('aria-live', 'polite');
+    container.append(p);
+  }
+  if (!running) {
+    const seo = seoNote(state, get);
+    if (seo) container.append(el('p', 'seo-note', seo));
+  }
+  if (pairs && done.length) {
+    container.append(el('p', 'legend', 'Change = EDS minus Live. Green: EDS is better. Red: EDS is worse. Grey: within noise (2 points for scores, 5% for timings). Timings show Live → EDS.'));
+  }
+
+  const tableWrap = el('div', 'table-wrap');
+  if (!done.length) {
+    tableWrap.append(el('p', 'waiting', running
+      ? 'The first results appear here in about 15 seconds.'
+      : 'No results.'));
+  } else if (pairs) {
+    const rows = done.map(({ i }) => comparison.strategies[active].rows[i]);
+    drawPairs(tableWrap, rows, (r) => errorButton(
+      [['Live page', r.source, r.liveResult], ['EDS page', r.eds, r.edsResult]]
+        .filter(([, , rec]) => rec.status !== 'ok')
+        .map(([label, url, rec]) => ({ label, url, rec })),
+      active,
+      `err-${r.row}`,
+    ));
+  } else {
+    drawList(tableWrap, state, active, done);
+  }
+  container.append(tableWrap);
+  tableWrap.scrollLeft = prevScroll;
+  if (focusKey) container.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
 }
 
-// Building blocks for the help
-const para = (...parts) => {
-  const e = el('p');
-  e.append(...parts);
-  return e;
-};
+// More building blocks for the help popups
 const code = (text) => el('code', '', text);
-const section = (title, ...nodes) => {
-  const e = el('section', 'lhx-section');
-  e.append(el('h3', '', title), ...nodes);
-  return e;
-};
 // An example: a label, then one address (or pair) per line, never wrapped.
 const example = (label, lines) => {
   const e = el('figure', 'lhx-example');
@@ -887,13 +971,6 @@ const columnsTable = (rows) => {
   });
   table.append(thead, tbody);
   return table;
-};
-const callout = (title, items) => {
-  const e = el('div', 'lhx-callout');
-  const ul = el('ul');
-  items.forEach((t) => ul.append(el('li', '', t)));
-  e.append(el('h3', '', title), ul);
-  return e;
 };
 const steps = (items) => {
   const ol = el('ol', 'lhx-steps');
@@ -1176,7 +1253,9 @@ function init(block) {
   });
   boxes.forEach((b) => b.addEventListener('change', updateRun));
 
-  const execute = async (jobs, apiKey, previous) => {
+  // Runs the list: each row shows as soon as its pages are done; the tiles when the run ends.
+  const execute = async (apiKey) => {
+    const { jobs } = state;
     running = true;
     controller = new AbortController();
     updateRun();
@@ -1184,37 +1263,27 @@ function init(block) {
     progress.hidden = false;
     progress.max = jobs.length;
     progress.value = 0;
-    status.textContent = `Starting ${jobs.length} request${jobs.length === 1 ? '' : 's'}…`;
-    output.textContent = '';
+    status.textContent = `Running ${jobs.length} request${jobs.length === 1 ? '' : 's'}…`;
+    state.results = {};
+    renderResults(output, state, 'running');
 
-    const { results: fresh, fatal } = await runAll(jobs, apiKey, controller, (d, t, note) => {
-      progress.value = d;
-      status.textContent = note || `Completed ${d} of ${t} requests`;
+    const { fatal } = await runAll(jobs, apiKey, controller, state.results, () => {
+      const n = Object.keys(state.results).length;
+      progress.value = n;
+      status.textContent = `Completed ${n} of ${jobs.length} requests`;
+      renderResults(output, state, 'running');
     });
-    state.results = { ...previous, ...fresh };
 
     running = false;
     cancel.hidden = true;
     progress.hidden = true;
     updateRun();
+    status.textContent = '';
     if (fatal) {
-      status.textContent = '';
       renderRunError(output, fatal);
       return;
     }
-    status.textContent = controller.signal.aborted ? 'Cancelled. Showing partial results.' : '';
-    const retryUnfinished = () => {
-      const retryKey = key.value.trim();
-      if (checkApiKey(retryKey)) {
-        status.textContent = 'Enter a valid API key to retry.';
-        key.focus();
-        return;
-      }
-      if (running) return;
-      session.set(retryKey);
-      execute(unfinishedJobs(state), retryKey, state.results);
-    };
-    renderResults(output, state, retryUnfinished);
+    renderResults(output, state, controller.signal.aborted ? 'cancelled' : 'done');
   };
 
   const show = (parsed, name) => {
@@ -1274,8 +1343,9 @@ function init(block) {
       strategies,
       jobs: urls.flatMap((url) => strategies.map((strategy) => ({ url, strategy }))),
       results: {},
+      active: strategies[0],
     });
-    await execute(state.jobs, apiKey, {});
+    await execute(apiKey);
   });
 
   cancel.addEventListener('click', () => controller?.abort());

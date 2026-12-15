@@ -8,7 +8,7 @@ How the tool works, the rules it follows, and how to change and test it. The use
 A browser app that runs Google PageSpeed Insights (Lighthouse) for a list of page URLs, on Mobile
 and Desktop, shows the scores and builds a styled Excel report. With live (source) and EDS URLs
 side by side it shows the change per page. It replaces running the `pagespeed-lighthouse`
-command-line tool by hand: its scheduling, retries, comparison rules and report layout follow that
+command-line tool by hand: its comparison rules and report layout follow that
 tool, so results are comparable.
 
 - **Who uses it:** site owners, developers and account teams showing how fast EDS pages are.
@@ -36,8 +36,8 @@ tool, so results are comparable.
 ```
 tools/apps/lighthouse/
   lighthouse.html        the page: heading, one-line intro, the app's container
-  lighthouse.js          form, list parsing, API calls, scheduling and retries, results screen,
-                         Retry unfinished requests
+  lighthouse.js          form, list parsing, API calls and scheduling, the results as they
+                         arrive, the help and row-error popups
   lighthouse.css         the app's styles, on Experience Workspace's shared styles
   icon.svg               the icon (favicon, heading, Marketplace logo)
   README.md              user guide
@@ -98,31 +98,37 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      code that reads them, so the two can't drift apart.
 2. **The list in the form vs the run's list:** the form's list (`input`) becomes the run's list
    (`state`) only when **Run analysis** is clicked. Editing the form during or after a run never
-   changes the results or what Retry runs. **Run analysis** stays disabled during a run.
+   changes the results. **Run analysis** stays disabled during a run.
 3. **Jobs:** one per unique URL and strategy, ordered URL by URL (a page's Mobile and Desktop run
-   together). `state.jobs` keeps them for Retry.
+   together).
 4. **Scheduling:** 2 requests in flight, at least 250 ms between request starts, 120 s timeout per
-   request. A 429 pauses every worker.
-5. **Retries:**
-
-   | Situation | Behaviour |
-   |---|---|
-   | HTTP 429, 5xx, network error | up to 4 retries, backoff 1 s doubling to 60 s, with jitter |
-   | `NOT_HTML`, `FAILED_DOCUMENT_REQUEST`, `ERRORED_DOCUMENT_REQUEST` (HTTP 400) | 2 retries (5 s, 10 s); after the main run, wait 30 s and retry, then 60 s and retry once more |
-   | other 4xx, invalid URL | not retried |
-
-   In long runs Google's fetch of an `aem.live` page sometimes gets a non-HTML answer that passes
-   moments later; the extra passes remove most of these failures.
-   **Errors that stop the run** (`FATAL`, `fatalKind`, the owner's choice): an invalid key
+   request. **Each request is sent once** (the owner's decision, Dec 2026: Google's answers are
+   slow, and the old automatic retries and 30 s / 60 s retry passes made a run look stuck). No
+   Retry button either: to try again, run the list again.
+5. **Errors that stop the run** (`FATAL`, `fatalKind`, the owner's choice): an invalid key
    (`API_KEY_INVALID`), a website restriction (`API_KEY_HTTP_REFERRER_BLOCKED`), the API not
    enabled (`SERVICE_DISABLED`), the API blocked for the key (`API_KEY_SERVICE_BLOCKED`), the
-   quota (429 after its retries) or another 401/403. The first one aborts the other requests and
+   quota or rate limit (429) or another 401/403. The first one aborts the other requests and
    the results area shows one message (title, what to do, Google's message) instead of a table.
-   A failure on one page (e.g. `NOT_HTML`, an invalid URL) doesn't stop the run: it shows in
-   the table with its reason.
-6. **Retry unfinished requests:** runs every job of the run without a successful result: failed,
-   or never started because of **Cancel**. Results already in are kept. It needs a key in the
-   field (it says so if it's empty).
+   A failure on one page (`NOT_HTML`, an invalid URL, a timeout, a network error) doesn't stop
+   the run: its row is shown as failed.
+6. **Results as they arrive** (`renderResults(container, state, phase)`, phase `running`,
+   `done` or `cancelled`): `runAll` writes each result into `state.results` and the view is
+   drawn again after each one (the table's sideways scroll and the focused control are kept).
+   - A row shows once its pages are done for the device on screen (a pair: both pages), in the
+     list's order; above the table, "3 of 10 page pairs finished on Mobile. The others appear as
+     they finish." with a small spinner. Before the first one: "The first results appear here
+     in about 15 seconds."
+   - The tiles show their labels with an animated shimmer (`.skeleton`, still with
+     `prefers-reduced-motion`) until the run ends, then the averages: averages over part of the
+     list could mislead. **Download Excel** is disabled until then.
+   - **Failed rows:** red (`row-failed`; a pair whose two pages failed), orange (`row-partial`;
+     one of the two failed), with an (i) at the start of the row (`row-error-btn`). It opens a
+     popup (`showRowError`, the shared `makeDialog` in red): per failed page its address, device,
+     error type, HTTP status and Google's message, then "What to do" (`errorAdvice`: non-HTML
+     answer, timeout, network, 5xx, 400, other) and **Open the page**. After the run, the note
+     says how many rows failed.
+   - **Cancel** keeps the finished rows: "Cancelled: 2 of 6 pages finished."
 7. **Results:** `parseResult` keeps the four category scores (0 to 100), LCP, CLS, TBT, FCP,
    Speed Index, TTI, Max Potential FID, the `is-crawlable` audit and CrUX field data.
 8. **Excel:** on **Download Excel**, `scripts/excel.js` and ExcelJS load (the button shows
@@ -160,10 +166,6 @@ Constants at the top of `lighthouse.js` (no environment file: it's a static page
 | `PSI_ENDPOINT` | `https://www.googleapis.com/pagespeedonline/v5/runPagespeed` | the Google API (a fixed public endpoint) |
 | `CONCURRENCY` | 2 | requests in flight |
 | `MIN_SPACING_MS` | 250 | minimum gap between request starts |
-| `MAX_RETRIES` | 4 | retries for 429, 5xx and network errors |
-| `RETRY_BASE_MS` / `RETRY_MAX_MS` | 1000 / 60000 | backoff start and cap |
-| `DOC_RETRIES` | 2 | retries for `NOT_HTML`-style errors per request |
-| `RETRY_PASS_WAITS_MS` | 30 s, 60 s | waits before the two extra retry passes |
 | `TIMEOUT_MS` | 120000 | per-request timeout |
 
 The API key is the only runtime setting. It is kept in `sessionStorage` (`lh-key`); where a frame
@@ -260,12 +262,16 @@ blocks storage, it stays in the field only.
     an invalid line, a fully quoted CRLF file;
   - the popups: open as modal, focus inside, closed by Esc (focus back on the (i)), by a click
     outside and by Close; on a phone they fit and scroll;
+  - results as they arrive (mocked pages at 0.3 s and 3 s): finished rows shown while the slow
+    one runs, in order; 4 shimmering tiles, `aria-busy`; Download disabled; the progress note;
+    each URL requested once per device, also `NOT_HTML` (no retries); after the run, the failed
+    pair red and the half-failed pair orange with their (i) popups (sections, facts, advice,
+    Open the page; focus back on the (i)); Cancel keeps the finished rows;
   - a `pairs` run with one failing live page: tiles, Partial status, the SEO note with its fair
     comparison sentence;
   - **Download Excel** (the file downloads; with a broken `window.ExcelJS` the error message
     shows and the button comes back);
-  - **Cancel** mid-run, then **Retry unfinished requests**: it runs the cancelled and the skipped
-    requests and keeps the finished ones; with an empty key it asks for one;
+  - **Cancel** mid-run: the finished rows stay, the note says how many; no Retry button;
   - editing the list during a run keeps **Run analysis** disabled;
   - in a frame (an iframe on a test page): `html.in-frame`, and the form works;
   - 375px wide: no sideways scrolling.
@@ -289,12 +295,13 @@ blocks storage, it stays in the field only.
 
 Done (Dec 2026): moved to `tools/apps/lighthouse/` with `lighthouse.html`, Experience
 Workspace's shared styles, an icon, licence headers, a user guide with screenshots, and fixes
-(Retry covers cancelled and skipped requests; the form's list is separate from the run's; Retry
-asks for a missing key; Download Excel shows progress and errors; the status line resets when a
-run starts). Then the owner's decisions: the name stays **Lighthouse Scores**; the aem-apps file
-layout (no `assets/` folder); ExcelJS kept for the report; the thin, compact screen; input
-from pasted text or a CSV file only, commas only, with a sample to download; help in (i)
-popups.
+(the form's list is separate from the run's; Download Excel shows progress and errors; the
+status line resets when a run starts). Then the owner's decisions: the name stays **Lighthouse
+Scores**; the aem-apps file layout (no `assets/` folder); ExcelJS kept for the report; the thin,
+compact screen; input from pasted text or a CSV file only, commas only, with a sample to
+download; help in (i) popups; input and key checks; no password field; each request sent once
+(no automatic retries, no Retry button); rows shown as they finish, failed rows with an (i)
+popup, tiles loading until the run ends.
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the
