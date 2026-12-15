@@ -44,7 +44,7 @@ tools/apps/lighthouse/
   NOTES.md               this file
   screenshots/           the README's images (see Testing)
   scripts/
-    read-sheet.js        reads an uploaded .xlsx (first sheet) or .csv, with no library
+    csv.js               reads an uploaded .csv (commas only) and writes the sample file
     excel.js             the Excel report (Dashboard, Results, Detailed Metrics, Comparison)
   vendor/
     exceljs.min.js       ExcelJS 4.4.0 (MIT): writes the report
@@ -59,10 +59,25 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
 
 ## 3. How it works
 
-1. **Input:** a file (read by `scripts/read-sheet.js`, first sheet, first non-empty row =
-   headers) or pasted text. The mode
-   comes from the columns (see the README's "Which lists work"): `pairs` (live and EDS), `eds` or
-   `source`. Pasted text: one URL per line is `eds`, two per line is `pairs`, a mix is an error.
+1. **Input** (the owner's decision, Dec 2026: pasted text or a CSV file, **commas only**):
+   - **CSV upload** (`scripts/csv.js`): `.csv` files only (others get a message to save as CSV
+     (Comma delimited) from Excel). RFC 4180: quoted fields may hold commas, line breaks and
+     doubled quotes; a byte-order mark and blank lines are ignored. The first row names the
+     columns; the mode comes from them: `Source URL` + `EDS URL` is `pairs`, `EDS URL` (or `URL`)
+     is `eds`, `Source URL` is `source` (aliases: `Live URL`, `Source`, `Live`, `EDS`, `AEM URL`,
+     `Page URL`, any case). A file saved with semicolons has one column named
+     `Source URL;EDS URL`, so it gets the "No address column found" message.
+   - **Pasted text:** split on line breaks, then on commas. One address per line is `eds`, two
+     (live, EDS) is `pairs`; lines with different counts, or more than two, are an error. A first
+     line without `http(s)://` (a copied header row) is ignored.
+   - **Valid address:** `http://` or `https://`, parsed by `URL`, and **no whitespace** (the URL
+     parser would encode a space or drop a tab, turning two addresses separated by one into one
+     wrong address). Invalid lines are skipped and counted under the box (`· 2 lines skipped
+     (not a valid address)`); a space or tab between two addresses gets the hint "separate the
+     two addresses with a comma".
+   - **The sample** (`Download sample` next to **Upload CSV**, and in the Pages help): made in the
+     browser from `SAMPLE_ROWS` as a Blob URL, `lighthouse-scores-sample.csv`, both columns and
+     three made-up pairs.
 2. **The list in the form vs the run's list:** the form's list (`input`) becomes the run's list
    (`state`) only when **Run analysis** is clicked. Editing the form during or after a run never
    changes the results or what Retry runs. **Run analysis** stays disabled during a run.
@@ -88,16 +103,7 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
 8. **Excel:** on **Download Excel**, `scripts/excel.js` and ExcelJS load (the button shows
    "Preparing Excel…"); if that fails, a message says so and the button comes back.
 
-**Reading files without a library** (`scripts/read-sheet.js`, Dec 2026, replacing SheetJS's
-950 KB): an `.xlsx` is a zip of XML files. The reader finds the zip's central directory,
-inflates the entries it needs with the browser's `DecompressionStream('deflate-raw')` (Chrome 103,
-Firefox 113, Safari 16.4), and reads `xl/workbook.xml` and its relationships (the first sheet's
-path), `xl/sharedStrings.xml` and the sheet with `DOMParser`. Cells: shared strings (`t="s"`),
-inline strings, rich text (phonetic hints left out), numbers; columns come from the cell
-references, so gaps keep their place. CSV: RFC 4180 quotes, a byte-order mark, and the delimiter
-of the first line (comma, semicolon or tab). Old `.xls` (BIFF) files are refused with a message
-to save as `.xlsx` or CSV. 5,000 rows read in about 0.2 s.
-
+No library reads the input (SheetJS was removed in Dec 2026, then Excel input altogether).
 ExcelJS (about 950 KB) loads only on **Download Excel**, so the page itself stays light. Writing
 the styled report ourselves (fills, conditional formatting, data bars, frozen panes) would be a
 large rewrite, so it stays.
@@ -143,9 +149,9 @@ blocks storage, it stays in the field only.
   first): Adobe Clean and the Spectrum 2 tokens (`--s2-*`). Our CSS comes after and sets
   `color-scheme: light`. Light only, as Experience Workspace is.
 - **Thin and compact** (Dec 2026, the owner's choice): a 24px heading and a one-line intro; the
-  form is one card: **Pages** (label, (i), **Upload Excel or CSV** on the right) over a 4-line
-  box, then one row with the API key ((i) and **Clear**), Mobile / Desktop and **Run analysis**.
-  Help lives in the (i) tips, not on the page. A 4px progress line. Results: Mobile / Desktop on
+  form is one card: **Pages** (label, (i), and on the right **Download sample** and **Upload
+  CSV**) over a 4-line box, then one row with the API key ((i) and **Clear**), Mobile / Desktop
+  and **Run analysis**. Help lives in the (i) popups, not on the page. A 4px progress line. Results: Mobile / Desktop on
   the left and the actions on the right on one line; tiles 22px numbers; table rows 13px with the
   page's Live and EDS links on the same line. Body text 14px, small text 12px.
 - **Form fields are plain HTML** styled like Experience Workspace's components (8px radius; pill
@@ -154,6 +160,15 @@ blocks storage, it stays in the field only.
   hidden but focusable, inside the **Upload** label.
 - **Status colours:** `--good`, `--warn`, `--bad` for borders, `--good-ink`, `--warn-ink`,
   `--bad-ink` for text on their tints (Spectrum 2 1100 shades, WCAG AA).
+- **Help popups** (`helpDialog`): an (i) button (`aria-haspopup="dialog"`, labelled with the
+  popup's title) opens a modal `<dialog>` with `showModal()`: it traps focus, Esc closes it, and
+  focus returns to the button. `closedby="any"` closes it on a click outside; Safari doesn't
+  support `closedby` yet, so a small click handler does the same there. A sticky title row with
+  a Close (×) button; the body scrolls on small screens. Two popups: **Adding pages** (pasting,
+  CSV columns, the sample, requirements) and **Google PageSpeed Insights API key** (quota,
+  getting a key, keeping it secure). Plain, professional wording; keep them short and in step
+  with the code. Not used: Invoker Commands (`commandfor`), which need Safari 26.2 or a
+  third-party polyfill.
 - **Inside Experience Workspace** (a frame) the page gets `html.in-frame` and a smaller top
   margin.
 - Everything the app draws is in `#lhx` (`.lhx …` selectors). Page text is set with
@@ -178,11 +193,15 @@ blocks storage, it stays in the field only.
 - **Mocked API:** in a Playwright script, `page.addInitScript` replaces `window.fetch` for
   `https://www.googleapis.com/pagespeedonline/…` with generated PageSpeed answers (scores,
   audits, `is-crawlable`), a delay, and an HTTP 400 for chosen URLs. Check:
-  - mode detection for files and pasted text;
-  - the file reader: `.xlsx` files written by ExcelJS (shared and inline strings, rich text, a
-    hyperlink cell, a gap column, a second sheet that must be ignored), the tool's own report,
-    CSV with semicolons, quotes, a byte-order mark and blank lines, an `.xls` and a broken file
-    (their messages), and 5,000 rows;
+  - pasting: comma pairs (with a space after the comma), a header line, single addresses with
+    a blank and an invalid line (the skipped count), mixed layouts (the error), a space or a tab
+    between two addresses (skipped, with the comma hint);
+  - the sample: downloaded from the link and from the popup, its content, uploaded back
+    (3 pairs);
+  - uploads: an `.xlsx` (refused), a semicolon file (no address column), an `EDS URL` file with
+    an invalid line, a fully quoted CRLF file;
+  - the popups: open as modal, focus inside, closed by Esc (focus back on the (i)), by a click
+    outside and by Close; on a phone they fit and scroll;
   - a `pairs` run with one failing live page: tiles, Partial status, the SEO note with its fair
     comparison sentence;
   - **Download Excel** (the file downloads; with a broken `window.ExcelJS` the error message
@@ -196,14 +215,15 @@ blocks storage, it stays in the field only.
   report and check its sheets.
 - **Screenshots** (`screenshots/`, in the README): the mocked API, made-up sites, 1280px wide:
   `1-form` (pairs pasted, a dummy key), `2-compare` (pairs results), `3-scores` (EDS-only
-  results). Keep each under about 120 KB.
+  results), `4-help` (the Adding pages popup). Keep each under about 120 KB.
 
 ## 9. Known limitations
 
 - The tab must stay open; a closed tab can't resume.
 - About 13 s per request, 2 at a time: 100 URLs on both strategies take 25 to 30 minutes.
 - Google's quota: 25,000 requests a day per project.
-- Only the first sheet of a workbook is read; pages must be public; it doesn't discover pages.
+- Input is pasted text or a comma-separated CSV file only; pages must be public; it doesn't
+  discover pages.
 - The API key is in the request URL (Google's API needs it there), so it shows in the browser's
   developer tools: hence the key restrictions in the README.
 
@@ -214,8 +234,9 @@ Workspace's shared styles, an icon, licence headers, a user guide with screensho
 (Retry covers cancelled and skipped requests; the form's list is separate from the run's; Retry
 asks for a missing key; Download Excel shows progress and errors; the status line resets when a
 run starts). Then the owner's decisions: the name stays **Lighthouse Scores**; the aem-apps file
-layout (no `assets/` folder); SheetJS replaced by `scripts/read-sheet.js` (`.xls` dropped),
-ExcelJS kept; the thin, compact screen.
+layout (no `assets/` folder); ExcelJS kept for the report; the thin, compact screen; input
+from pasted text or a CSV file only, commas only, with a sample to download; help in (i)
+popups.
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the

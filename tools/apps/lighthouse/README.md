@@ -17,17 +17,19 @@ In Experience Workspace: **https://da.live/app/mkbansal1/eds-tools/tools/apps/li
 Or on its own: https://main--eds-tools--mkbansal1.aem.live/tools/apps/lighthouse/lighthouse.html
 
 You need:
-- **a list of pages**: an Excel or CSV file, or addresses pasted into the page;
+- **a list of pages**: addresses pasted into the page, or a CSV file;
 - **a Google PageSpeed Insights API key**: free, from
   [Google's Get started page](https://developers.google.com/speed/docs/insights/v5/get-started)
   (see [Your API key](#your-api-key) for how to restrict it).
 
 ## How to use it
 
-1. **Give it the pages.** Paste the addresses into **Pages**, or click **Upload Excel or CSV**.
-   Under the box the page says which kind of list it found and how many pages it can score. The
-   **(i)** next to **Pages** sums up which lists work.
-2. **Enter your API key** on the row below.
+1. **Give it the pages.** Paste the addresses into **Pages**, or click **Upload CSV**
+   (**Download sample** gives you a file to start from). Under the box the page says which kind
+   of list it found, how many pages it can score, and how many lines it skipped. The **(i)** next
+   to **Pages** explains the formats.
+2. **Enter your API key** on the row below. The **(i)** next to it explains how to get and protect
+   one.
 3. **Choose Mobile, Desktop or both** (both are ticked to start with).
 4. **Click Run analysis.** A thin progress line shows how far it has got. **Cancel** stops the run
    and keeps what is done.
@@ -43,32 +45,43 @@ Each page takes about 13 seconds, two at a time: 30 pages on Mobile and Desktop 
 
 ## Which lists work
 
-The tool reads the columns by their names (upper or lower case):
+**Pasting:** one address per line scores those pages (as EDS pages). To compare, put the live
+address and the EDS address on the same line, **separated by a comma**:
 
-| What you want | Columns | Names it accepts |
-|---|---|---|
-| **Compare live and EDS pages** | two | `Source URL`, `Live URL`, `Source` or `Live`, and `EDS URL`, `EDS` or `AEM URL` |
-| **Score EDS pages** | one | `EDS URL`, `EDS`, `AEM URL`, `URL` or `Page URL` |
-| **Score live pages** | one | `Source URL`, `Live URL`, `Source` or `Live` |
+```
+https://www.example.com/about,https://main--mysite--myorg.aem.live/about
+```
 
-For example:
+Use the same layout on every line. A first line without an address (a header row) is ignored.
+
+**Uploading a CSV file:** a comma-separated `.csv` file whose first row names the columns:
+
+| What you want | Columns |
+|---|---|
+| **Compare live and EDS pages** | `Source URL` and `EDS URL` |
+| **Score EDS pages** | `EDS URL` |
+| **Score live pages** | `Source URL` |
+
+**Download sample** (next to **Upload CSV**) gives this file; replace the example addresses with
+your own, or delete a column to score one set of pages:
 
 ```csv
 Source URL,EDS URL
 https://www.example.com/,https://main--mysite--myorg.aem.live/
 https://www.example.com/products,https://main--mysite--myorg.aem.live/products
+https://www.example.com/about,https://main--mysite--myorg.aem.live/about
 ```
 
-- In a file, row 1 must be the header row, and only the first sheet of an Excel file is read.
-- Files: Excel `.xlsx` or CSV (separated by commas, semicolons or tabs). **Old `.xls` files
-  (Excel 97–2003) aren't read:** in Excel, save them as `.xlsx` or CSV first.
-- When pasting, put one address per line (scored as EDS pages), or two per line, live then EDS,
-  separated by a tab, comma or space. A header line copied from Excel is ignored.
-- Rows without a valid `http://` or `https://` address are skipped. A page listed twice is
-  scored once.
+- Only commas separate values: in Excel, save the list with **File > Save As > CSV (Comma
+  delimited)**. Excel files (`.xlsx`, `.xls`) aren't uploaded directly.
+- Column names are read in upper or lower case; `Live URL`, `AEM URL` and `URL` work too.
+- Lines without a valid `http://` or `https://` address are skipped, and the page says how many.
+  An address can't contain spaces. A page listed twice is scored once.
 - **Pages must be public.** Google loads each page itself, so pages behind a sign-in (for
   example a protected `aem.page` preview) can't be scored.
 - Addresses must be web pages: `.json` or `.plain.html` addresses fail.
+
+![The (i) next to Pages: how to paste addresses or upload a CSV file, with a sample to download, and the requirements](screenshots/4-help.png)
 
 ## Reading the results
 
@@ -147,9 +160,10 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 
 | What you see | What to do |
 |---|---|
-| "No URL column found" | The header row is missing or named differently: use a name from [Which lists work](#which-lists-work). |
-| "Old .xls files aren't supported" | In Excel, choose **File > Save As** and save the list as `.xlsx` or CSV, then upload that. |
-| "This file could not be read" | The file isn't a real `.xlsx` (for example a renamed file): save it again from Excel as `.xlsx` or CSV. |
+| "No address column found" | The first row is missing or its names differ: use `Source URL` and/or `EDS URL`, as in the sample file. A file saved with semicolons has the same problem: save it as **CSV (Comma delimited)**. |
+| "Upload a CSV file" | Excel files can't be uploaded: in Excel, choose **File > Save As > CSV (Comma delimited)**. |
+| "Use the same layout on every line" | Some lines have one address and others two: score them in separate runs, or complete the pairs. |
+| "lines skipped (separate the two addresses with a comma)" | Two addresses on a line are separated by a space or a tab: put a comma between them. |
 | `NOT_HTML` on a page | A temporary answer from the site to Google. The tool retries; if it stays, click **Retry unfinished requests**. |
 | HTTP 400, "invalid URL" | The address is wrong or not public: open it in a private browser window. |
 | HTTP 403, "key invalid" | A wrong key, the PageSpeed Insights API not enabled for the key's project, or a website restriction that doesn't include this site. |
