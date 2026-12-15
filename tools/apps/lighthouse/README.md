@@ -24,7 +24,8 @@ You need:
 
 ## How to use it
 
-1. **Give it the pages.** Paste the addresses into **Pages**, or click **Upload CSV**
+1. **Give it the pages.** Type or paste the addresses into **Pages**, one per line (press Enter
+   for a new line; the box grows with the list), or click **Upload CSV**
    (**Download sample** gives you a file to start from). Under the box the page says which kind
    of list it found, how many pages it can score, and how many lines it skipped. The **(i)** next
    to **Pages** explains the formats.

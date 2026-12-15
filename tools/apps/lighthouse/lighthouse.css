@@ -120,6 +120,12 @@ a { color: var(--s2-blue-900); }
 
 .lhx .spacer { flex: 1; }
 
+.lhx .field-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .lhx .file-name {
   overflow: hidden;
   color: var(--muted);
@@ -163,9 +169,12 @@ a { color: var(--s2-blue-900); }
   font: 13px/18px var(--font);
 }
 
+/* the Pages box: 4 lines to start, grows with the list up to 12 lines, then scrolls */
 .lhx textarea {
-  min-height: 84px;
+  min-height: 86px;
+  max-height: 230px;
   padding: 6px 10px;
+  field-sizing: content;
   resize: vertical;
 }
 
@@ -343,7 +352,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 
 .lhx .error[hidden] { display: none; }
 
-/* buttons: Spectrum 2 accent (primary), secondary, quiet and small */
+/* buttons: Spectrum 2 secondary by default; accent (primary), quiet and small */
 .lhx button {
   display: inline-flex;
   align-items: center;

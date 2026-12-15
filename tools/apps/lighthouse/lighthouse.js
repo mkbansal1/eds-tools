@@ -124,21 +124,30 @@ function scoreClass(s) {
   return s >= 50 ? 'average' : 'poor';
 }
 
-function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = src;
-    s.onload = resolve;
-    s.onerror = () => reject(new Error(`Could not load ${src}`));
-    document.head.append(s);
-  });
+// A link that opens in a new tab.
+function link(text, href) {
+  const a = el('a', '', text);
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  return a;
 }
 
-async function loadLib(globalName, file) {
-  if (!window[globalName]) {
-    await loadScript(new URL(`./vendor/${file}`, import.meta.url).href);
+// ExcelJS is a classic script (it sets window.ExcelJS), loaded on the first Download Excel.
+async function loadExcelJS() {
+  if (!window.ExcelJS) {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = new URL('./vendor/exceljs.min.js', import.meta.url).href;
+      script.onload = resolve;
+      script.onerror = () => {
+        script.remove();
+        reject(new Error('the Excel library could not be loaded'));
+      };
+      document.head.append(script);
+    });
   }
-  return window[globalName];
+  return window.ExcelJS;
 }
 
 // A full http(s) address. Whitespace is refused: the URL parser would otherwise encode a space
@@ -467,7 +476,7 @@ function buildComparison(state, getResult) {
 }
 
 function pairTile(stat) {
-  const tile = el('div', `tile cmp ${scoreClass(stat.edsAvg)}`);
+  const tile = el('div', `tile ${scoreClass(stat.edsAvg)}`);
   const nums = el('span', 'tile-pair');
   nums.append(
     el('span', '', stat.liveAvg ?? 'n/a'),
@@ -498,13 +507,7 @@ function pageCell(r) {
   const label = el('strong', '', path);
   label.title = `Live: ${r.source}\nEDS: ${r.eds}`;
   const links = el('span', 'page-links');
-  [['Live', r.source], ['EDS', r.eds]].forEach(([text, href]) => {
-    const a = el('a', '', text);
-    a.href = href;
-    a.target = '_blank';
-    a.rel = 'noopener';
-    links.append(a);
-  });
+  links.append(link('Live', r.source), link('EDS', r.eds));
   td.append(label, links);
   return td;
 }
@@ -542,7 +545,7 @@ function drawPairs(tiles, legend, tableWrap, comparison, active) {
   top.append(th('Page', 2));
   SCORE_KEYS.forEach(([, name]) => {
     top.append(th(name, 0, 3, 'group'));
-    ['Live', 'EDS', 'Change'].forEach((c) => sub.append(th(c, 0, 0, 'subhead')));
+    ['Live', 'EDS', 'Change'].forEach((c) => sub.append(th(c)));
   });
   METRIC_KEYS.forEach(([, name]) => top.append(th(name, 2)));
   top.append(th('Status', 2));
@@ -593,7 +596,7 @@ function seoNote(state, getResult) {
 
 async function downloadExcel(state) {
   const { default: downloadWorkbook } = await import('./scripts/excel.js');
-  const ExcelJS = await loadLib('ExcelJS', 'exceljs.min.js');
+  const ExcelJS = await loadExcelJS();
   const getResult = (strategy, url) => state.results[resultKey(strategy, url)];
   const comparison = state.mode === 'pairs' ? buildComparison(state, getResult) : null;
   await downloadWorkbook(ExcelJS, state, getResult, comparison, seoNote(state, getResult));
@@ -605,8 +608,7 @@ const unfinishedJobs = (state) => state.jobs
 
 function renderResults(container, state, onRetry) {
   container.textContent = '';
-  const strategies = state.strategies.length ? state.strategies : ['mobile'];
-  let active = strategies[0];
+  let active = state.strategies[0];
 
   const tabs = el('div', 'tabs');
   const tiles = el('div', 'tiles');
@@ -637,28 +639,20 @@ function renderResults(container, state, onRetry) {
     thead.append(head);
     const body = el('tbody');
     state.pairs.forEach((p) => {
-      const entries = p.source && p.eds
-        ? [['Live', p.source], ['EDS', p.eds]]
-        : [[primary, p.eds || p.source]];
-      entries.forEach(([label, url]) => {
-        const res = state.results[resultKey(active, url)];
-        const tr = el('tr');
-        const td = el('td');
-        const a = el('a', '', url);
-        a.href = url;
-        a.target = '_blank';
-        a.rel = 'noopener';
-        td.append(el('strong', '', `${label} `), a);
-        tr.append(td);
-        SCORE_KEYS.forEach(([k]) => {
-          const c = el('td');
-          c.append(badge(res?.scores?.[k]));
-          tr.append(c);
-        });
-        METRIC_KEYS.forEach(([k]) => tr.append(el('td', '', res?.metrics?.[k] ?? '')));
-        tr.append(el('td', '', res?.status === 'failed' ? `Failed: ${res.error}` : (res?.status || 'skipped')));
-        body.append(tr);
+      const url = p.eds || p.source;
+      const res = state.results[resultKey(active, url)];
+      const tr = el('tr');
+      const td = el('td');
+      td.append(el('strong', '', `${primary} `), link(url, url));
+      tr.append(td);
+      SCORE_KEYS.forEach(([k]) => {
+        const c = el('td');
+        c.append(badge(res?.scores?.[k]));
+        tr.append(c);
       });
+      METRIC_KEYS.forEach(([k]) => tr.append(el('td', '', res?.metrics?.[k] ?? '')));
+      tr.append(el('td', '', res?.status === 'failed' ? `Failed: ${res.error}` : (res?.status || 'skipped')));
+      body.append(tr);
     });
     table.append(thead, body);
     tableWrap.append(table);
@@ -677,7 +671,7 @@ function renderResults(container, state, onRetry) {
     drawPairs(tiles, legend, tableWrap, comparison, active);
   };
 
-  strategies.forEach((s) => {
+  state.strategies.forEach((s) => {
     const btn = el('button', 'tab small', s === 'mobile' ? 'Mobile' : 'Desktop');
     btn.type = 'button';
     btn.setAttribute('aria-pressed', s === active);
@@ -714,7 +708,7 @@ function renderResults(container, state, onRetry) {
   // Failed requests, and those a Cancel stopped before they started, can be run again.
   const unfinished = unfinishedJobs(state).length;
   if (unfinished) {
-    const retry = el('button', 'secondary small', `Retry ${unfinished} unfinished request${unfinished === 1 ? '' : 's'}`);
+    const retry = el('button', 'small', `Retry ${unfinished} unfinished request${unfinished === 1 ? '' : 's'}`);
     retry.type = 'button';
     retry.title = 'Runs again the requests that failed or were skipped, and keeps the others';
     retry.addEventListener('click', onRetry);
@@ -791,13 +785,6 @@ const example = (text) => {
   pre.append(el('code', '', text));
   return pre;
 };
-const link = (text, href) => {
-  const a = el('a', '', text);
-  a.href = href;
-  a.target = '_blank';
-  a.rel = 'noopener';
-  return a;
-};
 
 // The sample CSV, made in the browser.
 function sampleLink(text, cls = 'sample-link') {
@@ -847,9 +834,11 @@ function init(block) {
   file.id = 'lh-file';
   upload.append(file, el('span', '', 'Upload CSV'));
   const fileName = el('span', 'file-name');
+  const pasteHint = el('span', 'field-hint', 'One address per line');
   pagesHead.append(
     pasteLabel,
     pagesHelp,
+    pasteHint,
     el('span', 'spacer'),
     fileName,
     sampleLink('Download sample'),
@@ -859,8 +848,21 @@ function init(block) {
   const paste = el('textarea');
   paste.id = 'lh-paste';
   paste.rows = 4;
-  paste.placeholder = 'https://main--mysite--myorg.aem.live/about\nor, to compare: https://www.example.com/about,https://main--mysite--myorg.aem.live/about';
+  paste.placeholder = [
+    'https://main--mysite--myorg.aem.live/',
+    'https://main--mysite--myorg.aem.live/about',
+    'To compare, add the live address first: https://www.example.com/about,https://main--mysite--myorg.aem.live/about',
+  ].join('\n');
   paste.spellcheck = false;
+  paste.setAttribute('aria-describedby', 'lh-paste-hint');
+  pasteHint.id = 'lh-paste-hint';
+  // The box grows with the list (CSS field-sizing); where that isn't supported, set its height.
+  if (!CSS.supports('field-sizing', 'content')) {
+    paste.addEventListener('input', () => {
+      paste.style.height = 'auto';
+      paste.style.height = `${paste.scrollHeight + 2}px`;
+    });
+  }
   const info = el('p', 'info');
   info.setAttribute('aria-live', 'polite');
 
@@ -904,10 +906,10 @@ function init(block) {
     return c;
   });
 
-  const start = el('button', 'primary run', 'Run analysis');
+  const start = el('button', 'primary', 'Run analysis');
   start.type = 'button';
   start.disabled = true;
-  const cancel = el('button', 'secondary', 'Cancel');
+  const cancel = el('button', '', 'Cancel');
   cancel.type = 'button';
   cancel.hidden = true;
   controls.append(keyField, strat, start, cancel);

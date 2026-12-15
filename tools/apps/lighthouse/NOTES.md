@@ -150,7 +150,9 @@ blocks storage, it stays in the field only.
   `color-scheme: light`. Light only, as Experience Workspace is.
 - **Thin and compact** (Dec 2026, the owner's choice): a 24px heading and a one-line intro; the
   form is one card: **Pages** (label, (i), and on the right **Download sample** and **Upload
-  CSV**) over a 4-line box, then one row with the API key ((i) and **Clear**), Mobile / Desktop
+  CSV**; "One address per line" beside the label) over a box that starts at 4 lines and grows
+  with the list up to 12, then scrolls (`field-sizing: content`; elsewhere, such as Firefox, a
+  few lines of script set its height), then one row with the API key ((i) and **Clear**), Mobile / Desktop
   and **Run analysis**. Help lives in the (i) popups, not on the page. A 4px progress line. Results: Mobile / Desktop on
   the left and the actions on the right on one line; tiles 22px numbers; table rows 13px with the
   page's Live and EDS links on the same line. Body text 14px, small text 12px.
