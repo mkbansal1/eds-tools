@@ -1,0 +1,102 @@
+async (page) => {
+  page.setDefaultTimeout(15000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const KEY = 'AIza' + 'X'.repeat(35);
+  await page.addInitScript(() => {
+    const real = window.fetch;
+    window.__calls = {};
+    window.fetch = async (input, init) => {
+      const u = String(input);
+      if (!u.startsWith('https://www.googleapis.com/pagespeedonline')) return real(input, init);
+      const p = new URL(u).searchParams;
+      const url = p.get('url');
+      window.__calls[url] = (window.__calls[url] || 0) + 1;
+      // the slow page takes 3 s, the others 0.3 s
+      const delay = url.includes('slow') ? 3000 : 300;
+      await new Promise((r, j) => {
+        const t = setTimeout(r, delay);
+        init?.signal?.addEventListener('abort', () => { clearTimeout(t); j(new DOMException('Aborted', 'AbortError')); });
+      });
+      if (url.includes('nothtml')) {
+        return new Response(JSON.stringify({ error: { code: 400, status: 'INVALID_ARGUMENT', message: 'Lighthouse returned error: NOT_HTML. The page provided is not HTML (served as MIME type text/plain).', errors: [{ reason: 'badRequest' }] } }), { status: 400, headers: { 'content-type': 'application/json' } });
+      }
+      const live = url.includes('example.com');
+      const body = { lighthouseResult: { lighthouseVersion: '12', finalUrl: url, fetchTime: '', categories: { performance: { score: live ? 0.5 : 0.95 }, accessibility: { score: 0.9 }, 'best-practices': { score: 1 }, seo: { score: live ? 0.92 : 0.69 } }, audits: { 'largest-contentful-paint': { numericValue: live ? 4000 : 1200 }, 'is-crawlable': { score: live ? 1 : 0 } } }, loadingExperience: {} };
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+  });
+  await page.goto('http://localhost:3000/tools/apps/lighthouse/lighthouse.html');
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const out = {};
+  await page.fill('#lh-key', KEY);
+  await page.uncheck('.check input[value=desktop]');
+  await page.fill('#lh-paste', [
+    'https://www.example.com/,https://main--mysite--myorg.aem.live/',
+    'https://www.example.com/slow,https://main--mysite--myorg.aem.live/slow',
+    'https://www.example.com/a,https://main--mysite--myorg.aem.live/nothtml',
+    'https://www.example.com/nothtml-live,https://main--mysite--myorg.aem.live/nothtml-eds',
+  ].join('\n'));
+  await page.click('button:has-text("Run analysis")');
+  // shortly after: rows that finished are shown, tiles are loading, Download is disabled
+  await page.waitForFunction(() => document.querySelectorAll('.output tbody tr').length >= 1, null, { timeout: 10000 });
+  out.during = await page.evaluate(() => ({
+    rows: [...document.querySelectorAll('.output tbody tr')].map((r) => r.querySelector('.page-cell strong')?.textContent),
+    loadingTiles: document.querySelectorAll('.tiles .tile.loading').length,
+    shimmer: getComputedStyle(document.querySelector('.skeleton')).animationName,
+    busy: document.querySelector('.tiles').getAttribute('aria-busy'),
+    downloadDisabled: document.querySelector('.output .actions button.primary').disabled,
+    note: document.querySelector('.run-note')?.textContent,
+    running: !document.querySelector('.form progress').hidden,
+  }));
+  await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 20000 });
+  out.after = await page.evaluate(() => ({
+    rows: [...document.querySelectorAll('.output tbody tr')].map((r) => ({
+      path: r.querySelector('.page-cell strong')?.textContent,
+      cls: r.className,
+      info: !!r.querySelector('.row-error-btn'),
+      status: r.lastElementChild.textContent,
+    })),
+    tiles: [...document.querySelectorAll('.tiles .tile')].map((t) => t.innerText.replace(/\s+/g, ' ')),
+    loadingTiles: document.querySelectorAll('.tiles .tile.loading').length,
+    downloadDisabled: document.querySelector('.output .actions button.primary').disabled,
+    note: document.querySelector('.run-note')?.textContent,
+    seo: !!document.querySelector('.seo-note'),
+    rowBg: getComputedStyle(document.querySelector('tr.row-failed')).backgroundColor,
+    partialBg: getComputedStyle(document.querySelector('tr.row-partial')).backgroundColor,
+  }));
+  out.calls = await page.evaluate(() => window.__calls);
+  // the (i) of the half-failed pair, then of the fully failed pair
+  await page.click('tr.row-partial .row-error-btn');
+  out.partialPopup = await page.evaluate(() => {
+    const d = document.querySelector('#lh-row-error');
+    return { open: d.open, modal: d.matches(':modal'), title: d.querySelector('h2').textContent, summary: d.querySelector('.lhx-dialog-heading p').textContent, sections: [...d.querySelectorAll('.lhx-section h3')].map((h) => h.textContent), facts: d.querySelector('.lhx-facts').innerText.replace(/\s+/g, ' '), advice: d.querySelector('.lhx-callout li').textContent, action: d.querySelector('.lhx-dialog-foot a')?.href };
+  });
+  await page.keyboard.press('Escape');
+  out.focusBack = await page.evaluate(() => document.activeElement.classList.contains('row-error-btn'));
+  await page.click('tr.row-failed .row-error-btn');
+  out.failedPopup = await page.evaluate(() => {
+    const d = document.querySelector('#lh-row-error');
+    return { title: d.querySelector('h2').textContent, sections: [...d.querySelectorAll('.lhx-section h3')].map((h) => h.textContent) };
+  });
+  await page.keyboard.press('Escape');
+  const box = await (await page.$('.lhx .output')).boundingBox();
+  await page.screenshot({ path: '/tmp/playwright/lh-test/stream-done.png', clip: { x: 0, y: box.y - 8, width: 1280, height: Math.min(700, box.height + 16) }, fullPage: true });
+  // during a run: screenshot, then Cancel
+  await page.fill('#lh-paste', [1, 2, 3].map((n) => `https://main--mysite--myorg.aem.live/x${n}`).concat(['https://main--mysite--myorg.aem.live/slow2', 'https://main--mysite--myorg.aem.live/slow3']).join('\n'));
+  await page.click('button:has-text("Run analysis")');
+  await page.waitForFunction(() => document.querySelectorAll('.output tbody tr').length >= 2, null, { timeout: 10000 });
+  const box2 = await (await page.$('.lhx .output')).boundingBox();
+  await page.screenshot({ path: '/tmp/playwright/lh-test/stream-running.png', clip: { x: 0, y: box2.y - 8, width: 1280, height: Math.min(500, box2.height + 16) }, fullPage: true });
+  await page.click('button:has-text("Cancel")');
+  await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 10000 });
+  out.cancelled = await page.evaluate(() => ({
+    rows: document.querySelectorAll('.output tbody tr').length,
+    note: document.querySelector('.run-note')?.textContent,
+    downloadEnabled: !document.querySelector('.output .actions button.primary').disabled,
+    tiles: document.querySelectorAll('.tiles .tile.loading').length,
+  }));
+  out.errors = errors;
+  return out;
+}

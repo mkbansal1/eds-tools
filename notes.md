@@ -1,0 +1,359 @@
+# eds-tools: working notes (full context)
+
+Everything needed to pick this repository up again: what was asked, what was built, the rules
+and decisions behind it, how to test it, what is still open. Written in Dec 2026 when the work
+paused. The Lighthouse tool's developer notes are in
+[`tools/apps/lighthouse/NOTES.md`](tools/apps/lighthouse/NOTES.md) (more detail on the code) and
+its user guide in [`tools/apps/lighthouse/README.md`](tools/apps/lighthouse/README.md).
+
+This repository is public: no customer names, customer URLs, keys or local paths in it (docs,
+tests, screenshots, commit messages).
+
+---
+
+## 1. Where things stand (read first)
+
+| Item | State |
+|---|---|
+| **OpTel Insights** (`tools/apps/optel-insights/`) | Copied from `mkbansal1/optel-insights`, merged to `main` (PR #1). Unchanged copy. |
+| **Lighthouse Scores** (`tools/apps/lighthouse/`) | Built on branch **`mkbansal1-patch-1`**, **PR #2 open** ("Add Lighthouse Scores app"), not merged. 14 commits. |
+| Branch preview | `https://mkbansal1-patch-1--eds-tools--mkbansal1.aem.page/tools/apps/lighthouse/lighthouse.html` |
+| Experience Workspace address (after merge) | `https://da.live/app/mkbansal1/eds-tools/tools/apps/lighthouse/lighthouse` (add `?ref=mkbansal1-patch-1` before) |
+| Real run with a real API key | **Not done by the agent** (no key; Google refuses keyless calls). The owner ran it in Chrome and reported issues, all fixed; a final real run after the last fixes is still to confirm. |
+| Inside Experience Workspace | **Not tested** (needs the owner's sign-in). Tested only in a plain iframe. |
+| DA Marketplace listing | **Not submitted** (ask the owner first). Entry text in `tools/apps/lighthouse/NOTES.md`. |
+| Last reported issue | A 404 EDS page showed scores → fixed (page error statuses now fail the row). Waiting for the owner to re-run. |
+| Context and tests | `notes.md` (this file), `tools/apps/lighthouse/test/` (the test scripts) and the `.eslintignore` / `.hlxignore` lines that ignore the test folder are committed on `mkbansal1-patch-1` (part of PR #2). |
+
+---
+
+## 2. Repository, environment and way of working
+
+### The repository
+
+- `mkbansal1/eds-tools`: an AEM Edge Delivery Services (EDS) project from the boilerplate, meant
+  to host helpful tools for EDS users. AGENTS.md / CLAUDE.md apply (no build step, `scripts/aem.js`
+  vendored, every committed file is served unless `.hlxignore` lists it; `*.md` is ignored, so
+  docs aren't served).
+- A PR **must** include a `https://<branch>--eds-tools--mkbansal1.aem.page/<path>` link (AGENTS.md
+  rule) — we always add Before (main) and After (branch) test URLs.
+- Lint: `npm run lint` (ESLint Airbnb, Stylelint standard). Must pass before every push.
+
+### Git / GitHub specifics (this environment)
+
+- `git fetch` only fetches `main` (the remote's fetch refspec is limited). Fetch another branch
+  explicitly: `git fetch origin <branch>:refs/remotes/origin/<branch>`.
+- No git identity is configured. Commit with the identity of the repository's first commit
+  (`git log --reverse --format='%an <%ae>' | head -1`), passed per command:
+  `git -c user.name="…" -c user.email="…" commit …`. Don't change git config.
+- The `gh` CLI isn't installed. Use the GitHub REST API with `curl` (credentials are injected):
+  create PR `POST /repos/mkbansal1/eds-tools/pulls`, update its description
+  `PATCH /repos/mkbansal1/eds-tools/pulls/2` with `{"body": …}`.
+- Commit messages end with the Co-Authored-By line; PR bodies end with the "Generated with
+  Claude Code" line (from the session's attribution instructions).
+- Never commit `.agents/` (local add-on setting: `modern-web-guidance` enabled at the owner's
+  request) or `.migration/` (workspace tooling).
+
+### How the owner works (keep doing this)
+
+- Works on a branch, PR to `main`, the owner merges. Push to the branch and **update the PR
+  description** after each round of changes.
+- Asks in small rounds, often with screenshots. **When something is ambiguous, ask with options
+  and a recommendation** (the owner explicitly said "ask me in case of doubt") — several key
+  decisions below came from such questions.
+- Wants plain, professional language in the UI and docs; compact, "thin" UI; clear errors.
+- Keep README (users) and NOTES (developers) current in the same commit.
+- Screenshots and examples only with made-up sites: `www.example.com` and
+  `main--mysite--myorg.aem.live`. The owner tests with real customer sites — never copy those
+  into the repo.
+
+---
+
+## 3. The business ask (Lighthouse Scores)
+
+Showing that EDS pages are fast needs repeatable Lighthouse numbers (Performance, Accessibility,
+Best Practices, SEO, Core Web Vitals) on Mobile and Desktop, across many pages, in a shareable
+format — and, for migrations, **live (old) pages compared with their EDS versions**. Before, this
+came from a Node CLI (`pagespeed-lighthouse`) that only developers could run.
+
+The tool puts this in a browser page, usable in Experience Workspace (da.live) and listable in
+the DA Marketplace: paste or upload a list, enter a Google PageSpeed Insights API key, run, read
+the scores, download an Excel report. No backend.
+
+Origin: the owner first asked to copy it from `acs-eds/learn` (branch `feature/lighthouse-block`,
+`tools/lighthouse`), which wasn't reachable (the GitHub connector had no access to `acs-eds`).
+The owner then uploaded the files on branch `mkbansal1-patch-1` (`index.html`,
+`lighthouse.js`, `lighthouse-excel.js`, `lighthouse.css`, SheetJS and ExcelJS, an empty
+`assets/abc.txt`), and everything since was built on that branch.
+
+---
+
+## 4. The solution
+
+### Files (`tools/apps/lighthouse/`, the `adobe-rnd/aem-apps` layout)
+
+```
+lighthouse.html        the page: heading, one-line intro, #lhx container
+lighthouse.js          form, list parsing, run (PSI calls), results as they arrive, popups
+lighthouse.css         styles on Experience Workspace's shared styles (nx2), light only
+icon.svg               original icon (score gauge above a list): favicon, heading, Marketplace logo
+scripts/csv.js         CSV reading (commas only, RFC 4180, line numbers) and writing (the sample)
+scripts/validate.js    checks: EDS address, live address, API key
+scripts/excel.js       the Excel report (ExcelJS)
+vendor/exceljs.min.js  ExcelJS 4.4.0 (MIT), loaded only on Download Excel
+README.md              user guide (with screenshots/)
+NOTES.md               developer notes
+screenshots/           1-form, 2-compare, 3-scores, 4-help (made-up sites, mocked API)
+test/                  Playwright test scripts (see §8); ignored by lint and by the site
+```
+
+Every source file carries the Apache 2.0 licence header ("Copyright 2026 Adobe Systems
+Incorporated"), as `adobe-rnd/aem-apps` requires.
+
+### Flow
+
+1. **Page load:** nx2 styles from `https://da.live/nx2/styles/styles.css`, our CSS, our module.
+   `html.in-frame` when inside a frame (Experience Workspace). The API key is restored from
+   `sessionStorage` (`lh-key`) if the tab had one.
+2. **Input** (left column): paste into the **Pages** box (grows 4 → 12 lines), or **Upload
+   CSV**; **Download sample** gives a CSV made in the browser (`SAMPLE_ROWS`, no file in the
+   repo). On each change the list is parsed and checked (§5.1); under the box: a green "N pages
+   ready to score" / "N page pairs ready to compare" / "N live pages ready to score", and an
+   orange box listing skipped lines ("Line 3: EDS address must use .aem.live, not .aem.page.").
+3. **Settings** (right column): API key (masked text field with an × to clear; checked as typed,
+   §5.2), Mobile / Desktop, **Run analysis** (disabled until a valid page + valid key + a device;
+   the note under it says what's missing).
+4. **Run:** jobs = unique URL × device, URL by URL. 2 in flight, ≥ 250 ms apart, 120 s timeout,
+   **each sent once** (§5.4). Errors that affect every page stop the run (§5.5).
+5. **Results as they arrive:** after every answer the results area is redrawn: Mobile/Desktop
+   switch, Download Excel (disabled during the run), four tiles with an animated shimmer until
+   the run ends, "3 of 10 page pairs finished on Mobile…", and the table with **only finished
+   rows**, in list order. Failed rows red (pair half-failed: orange) with an (i) → error popup.
+6. **End:** tiles show averages; SEO note if aem.live pages lost SEO points; "N rows failed:
+   select the (i)…"; Download Excel enabled. **Cancel** keeps the finished rows.
+7. **Excel:** `scripts/excel.js` + ExcelJS load on click; a styled workbook downloads
+   (`<list name>_lighthouse_results.xlsx`).
+
+---
+
+## 5. Business rules
+
+### 5.1 Input
+
+- **Paste or CSV only** (the owner: no Excel input). Other files: "Upload a CSV file (.csv). In
+  Excel, choose File > Save As > CSV (Comma delimited)."
+- **Commas only** (the owner: no tabs/spaces/semicolons). CSV per RFC 4180 (quotes, BOM, blank
+  lines ignored). A semicolon CSV gets "No address column found…".
+- **Pasting:** one address per line → EDS pages; `live,EDS` per line → pairs. The layout most
+  lines use counts (tie → EDS); lines in the other layout or with 3+ addresses are skipped with a
+  reason. A first line without `http(s)://` (header) is ignored.
+- **CSV columns** (first row, any case): `Source URL` + `EDS URL` → compare; `EDS URL` (or `URL`)
+  → EDS pages; `Source URL` only → live pages (**live-only kept**, the owner's choice). Aliases:
+  `Live URL`, `Source`, `Live`, `EDS`, `AEM URL`, `Page URL`.
+- **EDS address:** `https://<branch>--<repo>--<org>.aem.live` (each part letters/digits with
+  single hyphens). Reasons: `.aem.page` → "must use .aem.live, not .aem.page"; other domain →
+  "must end with .aem.live"; wrong pattern → "must be in the form …"; `http://` → "must start
+  with https://".
+- **Live address:** any full `http(s)://` address.
+- **No whitespace in an address** (the URL parser would encode a space or drop a tab, turning
+  two addresses into one wrong one — this caused a real bug); a space/tab between two addresses
+  → "Separate the two addresses with a comma."
+- **Invalid lines are skipped with a warning** (the owner's choice, not blocking): the valid
+  lines can run. Warning lists the first 5 ("Line N: reason" + the line), then "and N more". CSV
+  line numbers are the file's. Duplicates are scored once.
+
+### 5.2 API key
+
+- Format check: 39 characters, starts with `AIza`, letters/digits/`-`/`_`. Specific messages
+  ("A Google API key has 39 characters; this one has 24."). `aria-invalid` + red border.
+- Stored only in `sessionStorage` (this tab), sent only to Google, in the request URL (visible
+  in DevTools — hence the advice to restrict the key to the PSI API and to the hosting site).
+- **No password field on the page** (§7, the extension issue): the key is `type="text"` masked
+  with `-webkit-text-security: disc` (falls back to `type="password"` where unsupported); copy
+  and cut blocked. Both fields carry password-manager opt-outs (`autocomplete="off"`,
+  `data-1p-ignore`, `data-lpignore`, `data-bwignore`, `data-form-type="other"`); the box has the
+  Grammarly opt-outs (`data-gramm`, `data-gramm_editor`, `data-enable-grammarly`).
+
+### 5.3 Run gating
+
+Run analysis enabled only when: not running, ≥ 1 valid page, a valid key, ≥ 1 device. During a
+run the form's list is separate from the run's list (editing the box never changes the run).
+
+### 5.4 Requests
+
+- One request per page and device, **no automatic retries, no Retry button** (the owner: PSI is
+  slow; retries — including the old 30 s / 60 s retry passes — made a run look stuck; to try
+  again, run again).
+- 2 concurrent, ≥ 250 ms between starts, 120 s timeout ("Google took longer than 2 minutes").
+
+### 5.5 Errors that stop the run (one message, no table)
+
+`fatalKind` on Google's error reasons/messages: invalid key (`API_KEY_INVALID`), website
+restriction (`API_KEY_HTTP_REFERRER_BLOCKED`), API not enabled (`SERVICE_DISABLED`), API blocked
+for the key (`API_KEY_SERVICE_BLOCKED`), quota / rate limit (429), other 401/403. The first one
+aborts the rest; the results area shows title, what to do, Google's message. (Based on Google's
+documented error formats; verified with mocks only.)
+
+### 5.6 Errors on one page (the row fails, the run continues)
+
+- PSI error answers (e.g. `NOT_HTML`, `FAILED_DOCUMENT_REQUEST`, invalid URL), timeouts, network
+  errors.
+- **Pages that answer with an error status** (after the owner saw a 404 EDS page "scored"):
+  Lighthouse scores whatever comes back and PSI answers 200. A result is a failure when
+  `runtimeError` is set, or the page status is ≥ 400 — from the main document in
+  `network-requests` (at the final address, so 301 → 200 is fine), from "(Status code: N)" in
+  `runtimeError`/`runWarnings`, or from a failing `http-status-code` audit. No scores shown.
+- The row popup: per failed page its address, device, error, page status (or Google's HTTP
+  status), what happened / Google's message, "What to do" (404/410 not published; 401/403
+  sign-in/blocked; 5xx server error; non-HTML answer; timeout; network; 400), **Open the page**.
+
+### 5.7 Scores and comparison (same as the CLI)
+
+- Bands: good 90–100, average 50–89, poor 0–49, n/a.
+- Averages ignore failed pages; tiles whole numbers, comparison one decimal.
+- Change: positive = EDS better (scores: EDS − live; timings: live − EDS); within 2 points
+  (scores) / 5% (timings) = same. Improvement % = (EDS avg − live avg) / live avg.
+- Pair status: Success (both), Partial (one; orange), Failed (none; red).
+- **SEO note:** aem.page/aem.live send `X-Robots-Tag: noindex`, so SEO drops (~69). Shown only
+  when `is-crawlable` actually fails. In compare mode it says the live pages aren't affected, so
+  EDS SEO will be higher on the production address (EDS addresses must be aem.live).
+
+### 5.8 Excel report
+
+- List mode: Dashboard (URLs, analyses, successful, failed, **not run**, avg Desktop/Mobile
+  performance, success %, Desktop vs Mobile averages, distribution, failure breakdown, top/lowest
+  10), Mobile/Desktop Results, Mobile/Desktop Detailed Metrics (Lighthouse version, final URL,
+  field data).
+- Compare mode: Dashboard (pairs success/partial/failed, averages and improvement, top 10 gains
+  and declines), Desktop/Mobile Comparison.
+- "HTTP Status" column = the page's status when known. Retry columns removed (no retries).
+
+---
+
+## 6. UI and design (current)
+
+- Experience Workspace shared styles (nx2: Adobe Clean, Spectrum 2 `--s2-*`), light only,
+  `color-scheme: light`. Plain HTML fields styled like nx2 (nx2 has no file input/checkbox; plain
+  fields keep working if da.live scripts fail). No Google Fonts.
+- Thin and compact (the owner's choice): 24px heading + one-line intro; one form card in two
+  columns (Pages left; API key, devices, full-width Run right; stacks < 900px).
+- Help in **(i) popups** (modal `<dialog>` + `showModal()`, `closedby="any"` with a Safari click
+  fallback; one builder `makeDialog`): "Adding pages" (two labelled examples with 2 rows each,
+  never wrapped; CSV columns table; "Before you run"; footer **Download sample CSV**) and
+  "Google PageSpeed Insights API key" (3 steps, quota, "Keep it secure"; footer **Get an API
+  key**). Invoker Commands not used (need Safari 26.2 / a third-party polyfill).
+- Results: tabs + Download on one line, 22px tile numbers, 13px dense single-line rows,
+  shimmer tiles while running (still with `prefers-reduced-motion`), red/orange failed rows with
+  an (i).
+- Mobile: no sideways scrolling at 375px; tables scroll inside their frame; popups scroll.
+
+---
+
+## 7. Decisions log (owner's choices — don't undo without asking)
+
+| Topic | Decision |
+|---|---|
+| Name | Keep **Lighthouse Scores** (I flagged "Lighthouse" is Google's product name; owner kept it). |
+| Layout | aem-apps layout (no `assets/`): `<name>.html/.js/.css` at the top, `scripts/`, `vendor/`. |
+| Libraries | SheetJS removed; ExcelJS kept (styled report). |
+| Look | Thin compact bar → then two-column form. |
+| Input | Paste or CSV only; commas only; sample CSV download; live-only CSV kept. |
+| Invalid lines | Skip with a warning (not block). |
+| EDS rule | `https://<branch>--<repo>--<org>.aem.live` only. |
+| Key | Format check (39 chars, `AIza`); Run disabled until valid. |
+| Run errors | Key/quota/restriction/API errors stop the run, one message, no table. |
+| Retries | None automatic; no Retry button. |
+| Results | Rows appear as they finish (finished rows only); tiles show a loader until the end. |
+| Failed rows | Red / orange, (i) at the row start → popup with the error. |
+| 404 pages | A page with an error status fails (no scores). |
+| Status line | No "Done."; status only during a run / after Cancel / for messages. |
+| Hint text | "One address per line" removed (the example text shows it). |
+| Clear key | × inside the key field. |
+| Add-on | `modern-web-guidance` enabled locally (asked twice to disable; kept on). |
+
+### Notable problems found and fixed along the way
+
+- Cancel then Retry skipped never-started pages (Retry later removed entirely).
+- Editing the list during a run could start a second run / mix lists.
+- Status line kept "Done." from the previous run.
+- Space/tab between two addresses became one wrong, encoded address.
+- Enter and arrow keys didn't work in the Pages box in the owner's Chrome — worked in Incognito,
+  so an extension (password manager / Grammarly) was taking the keys → removed the password
+  field and added opt-outs. **Owner to confirm in a normal window.**
+- A 404 page showed scores (§5.6).
+
+---
+
+## 8. Testing
+
+### What exists
+
+Playwright scripts in `tools/apps/lighthouse/test/` (functions `async (page) => {…}` for the
+Playwright MCP tool `browser_run_code_unsafe`, which can only read files under `/tmp/playwright`
+or the workspace). They mock PSI by replacing `window.fetch` in `page.addInitScript` (no real
+key, no quota). Dummy key: `'AIza' + 'X'.repeat(35)`.
+
+| Script | Checks |
+|---|---|
+| `run-test.js` | Live vs EDS run with a failing page, Excel download and its error message, editing during a run, Cancel, no retry button, one call per URL and device. |
+| `input-test.js` | Paste rules, sample download/upload, CSV uploads (.xlsx refused, semicolons, quotes), the × clear, Grammarly attribute, both help popups (modal, Esc, backdrop, ×, focus back). |
+| `validate-test.js` | EDS rule cases, pair layouts, CSV line numbers, live-only CSV, key messages, run hint, run-stopping errors (bad key, referrer, API disabled). |
+| `stream-test.js` | Rows as they arrive (fast and slow pages), shimmer tiles, Download disabled, no retries, red/orange rows and their popups, Cancel. |
+| `status-test.js` | 404 via `http-status-code`/`network-requests`, 404 via run warning, `runtimeError` with status 500, 503 → failed; redirect and normal page scored. |
+| `grow-test.js` | The Pages box grows 4 → 12 lines, and the no-`field-sizing` fallback. |
+| `shots.js` | Makes the README screenshots 1–3 in `/tmp/playwright/lh-shots` (copy them into `screenshots/`; 4-help is taken by hand from the open popup). |
+
+Run: start the local preview (`npx -y @adobe/aem-cli up`), copy a script to `/tmp/playwright/`,
+call `browser_run_code_unsafe` with `filename`, read the JSON result, close the browser.
+
+### Limits
+
+- Only Chromium is available (WebKit can't run in this environment): Safari behaviour
+  (`closedby` fallback, `field-sizing`, `-webkit-text-security`) not tested in Safari.
+- No real PSI call (Google refuses keyless calls here): error formats and the 404 detection are
+  from Google's / Lighthouse's documented behaviour, tested with mocks.
+- Experience Workspace frame not tested (needs sign-in).
+- Tests aren't wired into `npm` or CI.
+
+---
+
+## 9. Gaps and risks
+
+1. **Confirm with a real key** (owner): the last changes (no retries, streaming rows, 404
+   detection, input checks) haven't had a real run.
+2. **Extension issue**: confirm Enter/arrows now work in a normal Chrome window; if not, find the
+   extension and add its opt-out.
+3. **Experience Workspace**: test the app at the da.live address (frame, downloads, popups).
+4. **Lighthouse output shapes**: if Google's error JSON or Lighthouse's 404 signals differ from
+   what `fatalKind` / `pageProblem` expect, a fatal error could show as a failed row (or a page
+   error could be missed). Capture a real answer and adjust.
+5. **Quota**: a single 429 stops the run (no retry by design). Large lists may hit Google's
+   per-minute limit; if this happens often, revisit (owner decided no retries).
+6. **Name**: "Lighthouse" is Google's trademark — owner kept it; may come up in Marketplace
+   review.
+7. The Excel module (`scripts/excel.js`) was only adjusted (retry columns, status), not fully
+   reviewed; the report layout follows the original CLI report.
+8. README's "Open it" links point to `main` and da.live; they work only after merge.
+9. Tests are manual (MCP); no automated pipeline.
+
+## 10. Next steps (in order)
+
+1. (Done: `notes.md`, the tests and the ignore lines are committed on the branch.)
+2. Owner re-runs a real list (with a 404 page) → check results stream, failed rows, Excel.
+3. Owner confirms the Pages box works in a normal window.
+4. Test in Experience Workspace (`?ref=mkbansal1-patch-1`).
+5. Merge PR #2 (owner).
+6. Optionally: DA Marketplace row (Title *Lighthouse Scores*, Category *Extension*, Type *App*,
+   Status *Early Access*, Doc Url the README, Try Url the da.live address, Logo `icon.svg`) and
+   add the app to `https://da.live/apps#/adobe-rnd/aem-apps` — **ask first**.
+
+---
+
+## 11. OpTel Insights (for completeness)
+
+- Copied unchanged from `https://github.com/mkbansal1/optel-insights/tree/main/tools/apps/optel-insights`
+  (self-contained, relative imports), PR #1, merged.
+- Reads a site's Operational Telemetry (RUM) with a domain key and ranks what to fix. Its own
+  README and NOTES (in its folder) are the reference; its conventions (nx2 styles, aem-apps
+  layout, licence headers, Marketplace entry) were the model for Lighthouse Scores.
+- Its README's standalone link still points to the original `optel-insights` site (not changed).
