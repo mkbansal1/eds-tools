@@ -42,7 +42,7 @@ async (page) => {
   // shortly after: rows that finished are shown, tiles are loading, Download is disabled
   await page.waitForFunction(() => document.querySelectorAll('.output tbody tr').length >= 1, null, { timeout: 10000 });
   out.during = await page.evaluate(() => ({
-    rows: [...document.querySelectorAll('.output tbody tr')].map((r) => r.querySelector('.page-cell strong')?.textContent),
+    rows: [...document.querySelectorAll('.output tbody tr')].map((r) => r.querySelector('.page-cell .row-open, .page-cell strong')?.textContent),
     loadingTiles: document.querySelectorAll('.tiles .tile.loading').length,
     shimmer: getComputedStyle(document.querySelector('.skeleton')).animationName,
     busy: document.querySelector('.tiles').getAttribute('aria-busy'),
@@ -53,7 +53,7 @@ async (page) => {
   await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 20000 });
   out.after = await page.evaluate(() => ({
     rows: [...document.querySelectorAll('.output tbody tr')].map((r) => ({
-      path: r.querySelector('.page-cell strong')?.textContent,
+      path: r.querySelector('.page-cell .row-open, .page-cell strong')?.textContent,
       cls: r.className,
       info: !!r.querySelector('.row-error-btn'),
       status: r.lastElementChild.textContent,

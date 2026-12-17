@@ -35,8 +35,10 @@ You need:
 4. **Click Run analysis.** Each row of the results appears as soon as its pages are scored; the
    score tiles show a loader until the whole run is done. **Cancel** stops the run and keeps
    the rows already finished.
-5. **Read the results.** Switch between Mobile and Desktop above the score tiles. A red or orange
-   row couldn't be fully scored: select the **(i)** at its start for the reason and what to do.
+5. **Read the results.** Switch between Mobile and Desktop above the score tiles. **Select a row**
+   (its page name, or anywhere on it) for the page's details: what to improve, with next steps
+   (see [A page's details](#a-pages-details)). A red or orange row couldn't be fully scored:
+   select the **(i)** at its start for the reason and what to do.
 6. Click **Download Excel** for the report (available when the run ends).
 
 Each page takes about 13 seconds, two at a time: 30 pages on Mobile and Desktop take about
@@ -125,6 +127,31 @@ in mind**: the EDS pages will score higher on their production address.
 Excel report adds it. New or low-traffic sites usually have none.
 
 ![Scores for six EDS pages: four tiles with the averages, the SEO note, and the table](screenshots/3-scores.png)
+
+## A page's details
+
+Select a row to open its details in a panel on the right (Esc or **Close** closes it). For a
+live and EDS pair it opens on the **EDS page**, with the **Live page** on a second tab.
+
+- **Scores** of the four categories, then tabs with the number of issues in each.
+- **Performance:**
+  - the lab metrics (LCP, CLS, TBT, FCP, Speed Index), coloured by Lighthouse's own rating;
+  - the **Largest Contentful Paint element**, with how its time splits (time to first byte,
+    load delay, load duration, render delay);
+  - the **elements that shifted the layout**, and the **longest main-thread tasks**;
+  - **What to improve:** Lighthouse's opportunities and diagnostics, the ones that save most
+    time (or bytes) first.
+- **Accessibility, Best Practices, SEO:** the failed checks, most important first.
+- **Real visitors:** Chrome UX Report values (LCP, INP, CLS, FCP, TTFB) for the page, or the
+  whole site's when the page has none; new and aem.live pages usually have none.
+
+Each issue opens to show Lighthouse's explanation (with its **Learn more** link), an **On Edge
+Delivery Services** next step where one applies (for example: load third-party scripts from
+`scripts/delayed.js`, keep the LCP image in the first section, use the fallback-font
+technique, set the description in the Metadata block), and the affected files or elements with
+how much each costs. **Open in PageSpeed Insights** opens Google's full report for the page.
+
+![A page's details: the EDS and Live tabs, the category tabs with their issue counts, and an open issue with its explanation, the Edge Delivery Services next step and the files involved (addresses from Lighthouse's own test page)](screenshots/5-details.png)
 
 ## The Excel report
 

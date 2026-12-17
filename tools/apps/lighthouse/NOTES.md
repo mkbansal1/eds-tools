@@ -46,6 +46,8 @@ tools/apps/lighthouse/
   scripts/
     csv.js               reads an uploaded .csv (commas only) and writes the sample file
     validate.js          the input checks: EDS and live addresses, the API key
+    details.js           a page's details: condenses Lighthouse's answer, the EDS next steps,
+                         the side panel
     excel.js             the Excel report (Dashboard, Results, Detailed Metrics, Comparison)
   vendor/
     exceljs.min.js       ExcelJS 4.4.0 (MIT): writes the report
@@ -141,7 +143,33 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    server error). The Excel "HTTP Status" column shows the page's status.
 8. **Results:** `parseResult` keeps the four category scores (0 to 100), LCP, CLS, TBT, FCP,
    Speed Index, TTI, Max Potential FID, the `is-crawlable` audit and CrUX field data.
-9. **Excel:** on **Download Excel**, `scripts/excel.js` and ExcelJS load (the button shows
+9. **A page's details** (`scripts/details.js`, Dec 2026, the owner's ask: "more details from
+   Lighthouse on clicking a row, with actionable next steps"; owner's choices: a side panel, all
+   four kinds of details, EDS advice, pairs open on EDS with Live on a tab):
+   - `extractDetails(json)` runs in `parseResult` and keeps a compact `rec.details`: the lab
+     metrics with their audit score; per category the failed audits (score < 0.9, not
+     `notApplicable` / `manual` / `informative` / `error`, groups other than `metrics` and
+     `hidden`), sorted by time saved (`metricSavings` / `overallSavingsMs`), then bytes, weight
+     and score; the LCP element and its parts (13: `lcp-breakdown-insight`; 12:
+     `largest-contentful-paint-element`); the layout-shift elements (13: `cls-culprits-insight`;
+     12: `layout-shifts`); the 3 longest tasks; field data (`loadingExperience`, else
+     `originLoadingExperience`).
+   - Affected items are read generically from each audit's `details` (table / opportunity:
+     the first url / node / source-location / text column, and a wasted-bytes / ms / numeric
+     column from `headings`; list: its sub-tables and nodes; checklist: unmet checks), 5 per
+     issue then "and N more".
+   - `edsTip(id)` maps about 60 audit ids (Lighthouse 12 and 13 names) to ~23 Edge Delivery
+     Services next steps (`TIP` / `TIP_FOR`). Keep them short, accurate and EDS-specific; add new
+     audit ids as Lighthouse renames them.
+   - `openDetails(row)` builds the panel (`<dialog class="lhx-panel">`, `showModal()`,
+     `closedby="any"` with the Safari fallback): head (path, device, address), EDS / Live
+     tabs for pairs, the scores, category tabs with counts (`role="tab"`, sticky while the list
+     scrolls), the tab's content, a footer with **Close** and **Open in PageSpeed Insights**.
+     Lighthouse's markdown is rendered only as text, `[links](https://…)` and `` `code` ``.
+   - Rows: the page name is a button (`row-open`) and the whole row is clickable
+     (`tr.clickable`, clicks on links and buttons excepted). Rows with no scored page open the
+     error popup instead.
+10. **Excel:** on **Download Excel**, `scripts/excel.js` and ExcelJS load (the button shows
    "Preparing Excel…"); if that fails, a message says so and the button comes back.
 
 No library reads the input (SheetJS was removed in Dec 2026, then Excel input altogether).
@@ -277,6 +305,13 @@ blocks storage, it stays in the field only.
     each URL requested once per device, also `NOT_HTML` (no retries); after the run, the failed
     pair red and the half-failed pair orange with their (i) popups (sections, facts, advice,
     Open the page; focus back on the (i)); Cancel keeps the finished rows;
+  - a page's details (`test/details-test.js`): Google's answer is Lighthouse's own sample report
+    (`core/test/results/sample_v2.json` of the Lighthouse repository, v13), served by the local
+    preview from the git-excluded scratch folder `migration-work/lighthouse-fixtures/lhr-sample.json`
+    (download it there first; it isn't in the repository): the panel opens from the page name and
+    from a click on the row, scores, tab counts, lab metrics, LCP element and parts, shifts, long
+    tasks, sorted issues with their tips and items, code in titles, field data for the page / the
+    site / none, the EDS and Live tabs of a pair, Esc and focus back, 375px;
   - pages with an error status (mocked 200 answers): a 404 through `http-status-code` and
     `network-requests`, a 404 only in `runWarnings`, a `runtimeError` with "(Status code: 500)",
     a 503; all red with no scores and the right popup; a redirect 301 → 200 and a normal page

@@ -21,6 +21,7 @@
  * browser except the calls to Google.
  */
 import readCsv, { toCsv } from './scripts/csv.js';
+import { extractDetails, openDetails } from './scripts/details.js';
 import {
   checkApiKey, checkEds, checkSource, EDS_FORMAT, NEEDS_COMMA,
 } from './scripts/validate.js';
@@ -291,6 +292,7 @@ function parseResult(json) {
     scores: {},
     metrics: {},
     displays: {},
+    details: extractDetails(json),
     httpStatus: 200,
     timestamp: new Date().toISOString(),
     lighthouseVersion: lh.lighthouseVersion || '',
@@ -569,16 +571,39 @@ function pairTile(stat) {
   return tile;
 }
 
-function pageCell(r) {
-  const td = el('td', 'page-cell');
-  let path = r.eds;
+const pathOf = (url) => {
   try {
-    const u = new URL(r.eds);
-    path = `${u.pathname}${u.search}`;
+    const u = new URL(url);
+    return `${u.pathname}${u.search}`;
   } catch (e) {
-    // show the full text when it is not a parseable URL
+    return url;
   }
-  const label = el('strong', '', path);
+};
+
+// The page name as a button that opens the row's details (or plain text for a failed row).
+function pageName(text, opener, focusKey, cls = '') {
+  if (!opener) return el('strong', cls, text);
+  const b = el('button', `row-open ${cls}`.trim(), text);
+  b.type = 'button';
+  b.dataset.focusKey = focusKey;
+  b.setAttribute('aria-haspopup', 'dialog');
+  b.addEventListener('click', opener);
+  return b;
+}
+
+// A click anywhere on a row (but on its links and buttons) does what its page name does.
+function rowClick(tr, opener) {
+  if (!opener) return;
+  tr.classList.add('clickable');
+  tr.addEventListener('click', (e) => {
+    if (e.target.closest('a, button')) return;
+    opener();
+  });
+}
+
+function pageCell(r, opener) {
+  const td = el('td', 'page-cell');
+  const label = pageName(pathOf(r.eds), opener, `open-${r.row}`);
   label.title = `Live: ${r.source}\nEDS: ${r.eds}`;
   const links = el('span', 'page-links');
   links.append(link('Live', r.source), link('EDS', r.eds));
@@ -596,7 +621,7 @@ function vitalCell(c, key) {
   return td;
 }
 
-function drawPairs(tableWrap, rows, rowErrorButton) {
+function drawPairs(tableWrap, rows, rowErrorButton, rowOpener) {
   const th = (text, rowSpan, colSpan, cls = '') => {
     const e = el('th', cls, text);
     if (rowSpan) e.rowSpan = rowSpan;
@@ -618,9 +643,12 @@ function drawPairs(tableWrap, rows, rowErrorButton) {
   const body = el('tbody');
   rows.forEach((r) => {
     const tr = el('tr', ROW_CLASS[r.status] || '');
-    const page = pageCell(r);
+    // a pair with at least one scored page opens its details; a fully failed one, its error
+    const opener = r.status === 'Failed' ? null : rowOpener(r);
+    const page = pageCell(r, opener);
     if (r.status !== 'Success') page.prepend(rowErrorButton(r));
     tr.append(page);
+    rowClick(tr, opener || (() => page.querySelector('.row-error-btn')?.click()));
     r.scores.forEach((c) => {
       const live = el('td');
       live.append(badge(c.live));
@@ -887,9 +915,20 @@ function drawList(tableWrap, state, active, rows) {
     const failed = res.status === 'failed';
     const tr = el('tr', failed ? 'row-failed' : '');
     const td = el('td', 'page-cell');
-    if (failed) td.append(errorButton([{ label: 'Page', url, rec: res }], active, `err-${i}`));
-    td.append(link(url, url));
+    const errBtn = failed ? errorButton([{ label: 'Page', url, rec: res }], active, `err-${i}`) : null;
+    const opener = failed ? null : () => openDetails({
+      title: pathOf(url),
+      device: active,
+      deviceLabel: DEVICE[active],
+      pages: [{ label: state.mode === 'source' ? 'Live page' : 'EDS page', url, rec: res }],
+    });
+    if (errBtn) td.append(errBtn);
+    const open = link('↗', url);
+    open.className = 'open-link';
+    open.setAttribute('aria-label', `Open ${url} in a new tab`);
+    td.append(pageName(url, opener, `open-${i}`, 'url'), open);
     tr.append(td);
+    rowClick(tr, opener || (() => errBtn.click()));
     SCORE_KEYS.forEach(([k]) => {
       const c = el('td');
       c.append(badge(res.scores?.[k]));
@@ -1007,13 +1046,22 @@ function renderResults(container, state, phase) {
       : 'No results.'));
   } else if (pairs) {
     const rows = done.map(({ i }) => comparison.strategies[active].rows[i]);
+    const rowOpener = (r) => () => openDetails({
+      title: pathOf(r.eds),
+      device: active,
+      deviceLabel: DEVICE[active],
+      pages: [
+        { label: 'EDS page', url: r.eds, rec: r.edsResult },
+        { label: 'Live page', url: r.source, rec: r.liveResult },
+      ],
+    });
     drawPairs(tableWrap, rows, (r) => errorButton(
       [['Live page', r.source, r.liveResult], ['EDS page', r.eds, r.edsResult]]
         .filter(([, , rec]) => rec.status !== 'ok')
         .map(([label, url, rec]) => ({ label, url, rec })),
       active,
       `err-${r.row}`,
-    ));
+    ), rowOpener);
   } else {
     drawList(tableWrap, state, active, done);
   }

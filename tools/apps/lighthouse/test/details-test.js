@@ -1,0 +1,142 @@
+async (page) => {
+  page.setDefaultTimeout(15000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // Google's answers: Lighthouse's own sample report (core/test/results/sample_v2.json from the
+  // Lighthouse repository), served by the local preview from a scratch folder
+  await page.addInitScript(() => {
+    const real = window.fetch;
+    let sample = null;
+    window.fetch = async (input, init) => {
+      const u = String(input);
+      if (!u.startsWith('https://www.googleapis.com/pagespeedonline')) return real(input, init);
+      const url = new URL(u).searchParams.get('url');
+      sample = sample || await real('/migration-work/lighthouse-fixtures/lhr-sample.json').then((r) => r.json());
+      const lh = JSON.parse(JSON.stringify(sample));
+      lh.requestedUrl = url;
+      lh.finalUrl = url;
+      lh.finalDisplayedUrl = url;
+      if (url.includes('example.com')) {
+        // a slightly better live page, so the comparison has numbers
+        lh.categories.performance.score = 0.25;
+      }
+      const metric = (p, c) => ({ percentile: p, category: c });
+      let loadingExperience = {};
+      let originLoadingExperience = {};
+      if (url.endsWith('/with-field')) {
+        loadingExperience = {
+          overall_category: 'AVERAGE',
+          metrics: {
+            LARGEST_CONTENTFUL_PAINT_MS: metric(2900, 'AVERAGE'),
+            INTERACTION_TO_NEXT_PAINT: metric(180, 'FAST'),
+            CUMULATIVE_LAYOUT_SHIFT_SCORE: metric(4, 'FAST'),
+            FIRST_CONTENTFUL_PAINT_MS: metric(1500, 'FAST'),
+            EXPERIMENTAL_TIME_TO_FIRST_BYTE: metric(900, 'AVERAGE'),
+          },
+        };
+      }
+      if (url.endsWith('/origin-only')) {
+        loadingExperience = { origin_fallback: true };
+        originLoadingExperience = { overall_category: 'SLOW', metrics: { LARGEST_CONTENTFUL_PAINT_MS: metric(4600, 'SLOW') } };
+      }
+      await new Promise((r) => { setTimeout(r, 100); });
+      return new Response(JSON.stringify({ lighthouseResult: lh, loadingExperience, originLoadingExperience }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+  });
+  await page.goto('http://localhost:3000/tools/apps/lighthouse/lighthouse.html');
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
+  await page.uncheck('.check input[value=desktop]');
+  const out = {};
+  const panel = () => page.evaluate(() => {
+    const d = document.querySelector('#lh-details');
+    if (!d) return null;
+    return {
+      open: d.open,
+      modal: d.matches(':modal'),
+      title: d.querySelector('h2')?.textContent,
+      sub: d.querySelector('.lhx-panel-heading p')?.textContent,
+      pageTabs: [...d.querySelectorAll('.lhx-page-tab')].map((b) => `${b.textContent}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`),
+      scores: [...d.querySelectorAll('.lhx-panel-scores li')].map((li) => `${li.className}:${li.textContent}`),
+      tabs: [...d.querySelectorAll('.lhx-panel-tab')].map((b) => `${b.textContent}${b.getAttribute('aria-selected') === 'true' ? '*' : ''}`),
+      blocks: [...d.querySelectorAll('.lhx-block h3')].map((h) => h.textContent),
+      lab: [...d.querySelectorAll('.lhx-lab dt')].map((dt) => `${dt.textContent}=${dt.nextElementSibling.textContent}/${dt.nextElementSibling.className}`),
+      phases: [...d.querySelectorAll('.lhx-phases li')].map((li) => li.textContent),
+      issues: [...d.querySelectorAll('.lhx-issue')].map((i) => `${i.className.replace('lhx-issue ', '')}|${i.querySelector('.title').textContent}|${i.querySelector('.saving')?.textContent || ''}`),
+      none: d.querySelector('.lhx-none')?.textContent || '',
+      scope: d.querySelector('.lhx-scope')?.textContent || '',
+      footer: [...d.querySelectorAll('.lhx-dialog-foot a, .lhx-dialog-foot button')].map((x) => x.textContent + (x.href ? ` ${x.href}` : '')),
+    };
+  });
+
+  // 1. EDS pages: one with field data, one with the site's only, one without
+  const base = 'https://main--mysite--myorg.aem.live';
+  await page.fill('#lh-paste', [`${base}/with-field`, `${base}/origin-only`, `${base}/no-field`].join('\n'));
+  await page.click('button:has-text("Run analysis")');
+  await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 20000 });
+  out.rowsClickable = await page.$$eval('.output tbody tr', (rs) => rs.map((r) => r.classList.contains('clickable')));
+  await page.click('.output tbody tr:nth-child(1) .row-open');
+  out.performance = await panel();
+  // open the first issue: its explanation, EDS tip and rows
+  await page.click('#lh-details .lhx-issue summary');
+  out.firstIssue = await page.evaluate(() => {
+    const i = document.querySelector('#lh-details .lhx-issue[open]');
+    return {
+      desc: i.querySelector('.lhx-desc')?.textContent.slice(0, 120),
+      descLinks: [...i.querySelectorAll('.lhx-desc a')].map((a) => a.href),
+      tip: i.querySelector('.lhx-tip')?.textContent.slice(0, 120) || '',
+      rows: [...i.querySelectorAll('.lhx-rows li')].map((li) => li.textContent.slice(0, 80)),
+      checks: [...i.querySelectorAll('.lhx-checks li')].map((li) => li.textContent),
+    };
+  });
+  await page.screenshot({ path: '/tmp/playwright/lh-test/details-performance.png' });
+  await page.click('#lh-details .lhx-panel-tab:has-text("Accessibility")');
+  out.accessibility = await panel();
+  await page.click('#lh-details .lhx-issue summary');
+  out.a11yIssue = await page.evaluate(() => {
+    const i = document.querySelector('#lh-details .lhx-issue[open]');
+    return { titleCode: i.querySelector('.title code')?.textContent || '', title: i.querySelector('.title').textContent, tip: i.querySelector('.lhx-tip')?.textContent.slice(0, 100) || '', rows: i.querySelectorAll('.lhx-rows li').length, code: i.querySelector('.lhx-rows code')?.textContent.slice(0, 60) };
+  });
+  await page.screenshot({ path: '/tmp/playwright/lh-test/details-a11y.png' });
+  await page.click('#lh-details .lhx-panel-tab:has-text("SEO")');
+  out.seo = (await panel()).issues;
+  await page.click('#lh-details .lhx-panel-tab:has-text("Best Practices")');
+  out.bp = (await panel()).issues;
+  await page.click('#lh-details .lhx-panel-tab:has-text("Real visitors")');
+  out.fieldPage = await panel();
+  await page.keyboard.press('Escape');
+  out.closed = await page.evaluate(() => !document.querySelector('#lh-details').open);
+  out.focusBack = await page.evaluate(() => document.activeElement?.classList.contains('row-open'));
+  // a click on an empty part of the row opens it too
+  await page.click('.output tbody tr:nth-child(2) td:nth-child(5)');
+  out.rowClick = (await panel()).title;
+  await page.click('#lh-details .lhx-panel-tab:has-text("Real visitors")');
+  out.fieldOrigin = await panel();
+  await page.keyboard.press('Escape');
+  await page.click('.output tbody tr:nth-child(3) .row-open');
+  await page.click('#lh-details .lhx-panel-tab:has-text("Real visitors")');
+  out.fieldNone = (await panel()).none;
+  await page.keyboard.press('Escape');
+
+  // 2. a pair: EDS first, Live on a tab
+  await page.fill('#lh-paste', `https://www.example.com/about,${base}/about`);
+  await page.click('button:has-text("Run analysis")');
+  await page.waitForFunction(() => document.querySelector('.form progress').hidden && document.querySelector('.cmp-table'), null, { timeout: 20000 });
+  await page.click('.output tbody tr:nth-child(1) .row-open');
+  out.pairEds = await panel();
+  await page.click('#lh-details .lhx-page-tab:has-text("Live page")');
+  out.pairLive = await panel();
+  await page.screenshot({ path: '/tmp/playwright/lh-test/details-pair.png' });
+  await page.keyboard.press('Escape');
+
+  // 3. phone width
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.click('.output tbody tr:nth-child(1) .row-open');
+  await page.waitForTimeout(400);
+  out.phone = await page.evaluate(() => { const d = document.querySelector('#lh-details'); const r = d.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), docW: document.documentElement.scrollWidth }; });
+  await page.screenshot({ path: '/tmp/playwright/lh-test/details-phone.png' });
+  await page.keyboard.press('Escape');
+  out.errors = errors;
+  return out;
+}

@@ -16,13 +16,14 @@ tests, screenshots, commit messages).
 | Item | State |
 |---|---|
 | **OpTel Insights** (`tools/apps/optel-insights/`) | Copied from `mkbansal1/optel-insights`, merged to `main` (PR #1). Unchanged copy. |
-| **Lighthouse Scores** (`tools/apps/lighthouse/`) | Built on branch **`mkbansal1-patch-1`**, **PR #2 open** ("Add Lighthouse Scores app"), not merged. 14 commits. |
+| **Lighthouse Scores** (`tools/apps/lighthouse/`) | Built on branch **`mkbansal1-patch-1`**, **PR #2 open** ("Add Lighthouse Scores app"), not merged. |
 | Branch preview | `https://mkbansal1-patch-1--eds-tools--mkbansal1.aem.page/tools/apps/lighthouse/lighthouse.html` |
 | Experience Workspace address (after merge) | `https://da.live/app/mkbansal1/eds-tools/tools/apps/lighthouse/lighthouse` (add `?ref=mkbansal1-patch-1` before) |
 | Real run with a real API key | **Not done by the agent** (no key; Google refuses keyless calls). The owner ran it in Chrome and reported issues, all fixed; a final real run after the last fixes is still to confirm. |
 | Inside Experience Workspace | **Not tested** (needs the owner's sign-in). Tested only in a plain iframe. |
 | DA Marketplace listing | **Not submitted** (ask the owner first). Entry text in `tools/apps/lighthouse/NOTES.md`. |
 | Last reported issue | A 404 EDS page showed scores → fixed (page error statuses now fail the row). Waiting for the owner to re-run. |
+| Last feature (17 Dec) | **A page's details**: selecting a row opens a side panel with Lighthouse's details and actionable next steps, including Edge Delivery Services tips (`scripts/details.js`). Tested with Lighthouse's sample report; not yet with a real run. |
 | Context and tests | `notes.md` (this file), `tools/apps/lighthouse/test/` (the test scripts) and the `.eslintignore` / `.hlxignore` lines that ignore the test folder are committed on `mkbansal1-patch-1` (part of PR #2). |
 
 ---
@@ -99,6 +100,7 @@ lighthouse.css         styles on Experience Workspace's shared styles (nx2), lig
 icon.svg               original icon (score gauge above a list): favicon, heading, Marketplace logo
 scripts/csv.js         CSV reading (commas only, RFC 4180, line numbers) and writing (the sample)
 scripts/validate.js    checks: EDS address, live address, API key
+scripts/details.js     a page's details: condenses Lighthouse's answer, EDS next steps, the panel
 scripts/excel.js       the Excel report (ExcelJS)
 vendor/exceljs.min.js  ExcelJS 4.4.0 (MIT), loaded only on Download Excel
 README.md              user guide (with screenshots/)
@@ -131,7 +133,13 @@ Incorporated"), as `adobe-rnd/aem-apps` requires.
    rows**, in list order. Failed rows red (pair half-failed: orange) with an (i) → error popup.
 6. **End:** tiles show averages; SEO note if aem.live pages lost SEO points; "N rows failed:
    select the (i)…"; Download Excel enabled. **Cancel** keeps the finished rows.
-7. **Excel:** `scripts/excel.js` + ExcelJS load on click; a styled workbook downloads
+7. **Details:** selecting a row (its page name or anywhere on it) opens a side panel: scores,
+   tabs Performance / Accessibility / Best Practices / SEO / Real visitors with issue counts;
+   Performance shows lab metrics, the LCP element and its time split, layout-shift elements,
+   long tasks and "What to improve"; each issue opens to Lighthouse's explanation, an "On Edge
+   Delivery Services" next step and the affected files/elements; pairs open on EDS with a Live
+   tab; **Open in PageSpeed Insights** in the footer.
+8. **Excel:** `scripts/excel.js` + ExcelJS load on click; a styled workbook downloads
    (`<list name>_lighthouse_results.xlsx`).
 
 ---
@@ -218,7 +226,19 @@ documented error formats; verified with mocks only.)
   when `is-crawlable` actually fails. In compare mode it says the live pages aren't affected, so
   EDS SEO will be higher on the production address (EDS addresses must be aem.live).
 
-### 5.8 Excel report
+### 5.8 A page's details
+
+- Kept per result (`rec.details`): lab metrics with Lighthouse's rating; failed audits per
+  category (score < 0.9, scored audits only, not the `metrics`/`hidden` groups), most time
+  saved first (then bytes, weight, score); LCP element and parts; layout-shift elements; 3
+  longest tasks; field data (page, else origin). Works with Lighthouse 12 and 13 names.
+- EDS next steps for ~60 audit ids (render-blocking → lazy-styles.css / delayed.js; JS →
+  delayed.js, small blocks; images → createOptimizedPicture; LCP → first section, eager;
+  fonts → fallback-font technique; CLS → reserve space; meta description/title → Metadata
+  block; alt text → authors in the document; `is-crawlable` → expected on aem.live; …).
+- Failed rows (no scored page) open the error popup, not the panel.
+
+### 5.9 Excel report
 
 - List mode: Dashboard (URLs, analyses, successful, failed, **not run**, avg Desktop/Mobile
   performance, success %, Desktop vs Mobile averages, distribution, failure breakdown, top/lowest
@@ -270,6 +290,7 @@ documented error formats; verified with mocks only.)
 | Hint text | "One address per line" removed (the example text shows it). |
 | Clear key | × inside the key field. |
 | Add-on | `modern-web-guidance` enabled locally (asked twice to disable; kept on). |
+| Page details | Side panel; all four kinds (opportunities, CWV elements, failed checks, field data); EDS-specific next steps added; pairs open on EDS with a Live tab. |
 
 ### Notable problems found and fixed along the way
 
@@ -300,6 +321,7 @@ key, no quota). Dummy key: `'AIza' + 'X'.repeat(35)`.
 | `validate-test.js` | EDS rule cases, pair layouts, CSV line numbers, live-only CSV, key messages, run hint, run-stopping errors (bad key, referrer, API disabled). |
 | `stream-test.js` | Rows as they arrive (fast and slow pages), shimmer tiles, Download disabled, no retries, red/orange rows and their popups, Cancel. |
 | `status-test.js` | 404 via `http-status-code`/`network-requests`, 404 via run warning, `runtimeError` with status 500, 503 → failed; redirect and normal page scored. |
+| `details-test.js` | The details panel on Lighthouse's sample report (download `https://raw.githubusercontent.com/GoogleChrome/lighthouse/main/core/test/results/sample_v2.json` to `migration-work/lighthouse-fixtures/lhr-sample.json` first; that folder is excluded from git). |
 | `grow-test.js` | The Pages box grows 4 → 12 lines, and the no-`field-sizing` fallback. |
 | `shots.js` | Makes the README screenshots 1–3 in `/tmp/playwright/lh-shots` (copy them into `screenshots/`; 4-help is taken by hand from the open popup). |
 
@@ -339,7 +361,8 @@ call `browser_run_code_unsafe` with `filename`, read the JSON result, close the 
 ## 10. Next steps (in order)
 
 1. (Done: `notes.md`, the tests and the ignore lines are committed on the branch.)
-2. Owner re-runs a real list (with a 404 page) → check results stream, failed rows, Excel.
+2. Owner re-runs a real list (with a 404 page) → check results stream, failed rows, Excel, and
+   the details panel (real Lighthouse version, tips, field data).
 3. Owner confirms the Pages box works in a normal window.
 4. Test in Experience Workspace (`?ref=mkbansal1-patch-1`).
 5. Merge PR #2 (owner).

@@ -60,7 +60,7 @@ async (page) => {
   await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 20000 });
   const out = {};
   out.rows = await page.evaluate(() => [...document.querySelectorAll('.output tbody tr')].map((r) => ({
-    url: r.querySelector('.page-cell a')?.textContent,
+    url: r.querySelector('.page-cell .row-open, .page-cell strong')?.textContent,
     cls: r.className,
     perf: r.children[1].textContent,
     status: r.lastElementChild.textContent,
