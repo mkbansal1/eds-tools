@@ -290,6 +290,8 @@ documented error formats; verified with mocks only.)
 | Hint text | "One address per line" removed (the example text shows it). |
 | Clear key | × inside the key field. |
 | Add-on | `modern-web-guidance` enabled locally (asked twice to disable; kept on). |
+| Devices | Mobile ticked by default, Desktop not (owner, 17 Dec). |
+| Issue layout | Each issue: What it means / Found on this page (table with Lighthouse's column names) / How to fix (EDS step + Lighthouse's guide); expected issues (no indexing on aem.live) grey, last, not counted (owner found the raw rows hard to understand). |
 | Page details | A centred popup (first built as a side panel; the owner preferred a popup); all four kinds (opportunities, CWV elements, failed checks, field data); EDS-specific next steps added; pairs open on EDS with a Live tab. |
 
 ### Notable problems found and fixed along the way

@@ -158,6 +158,14 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      the first url / node / source-location / text column, and a wasted-bytes / ms / numeric
      column from `headings`; list: its sub-tables and nodes; checklist: unmet checks), 5 per
      issue then "and N more".
+   - Each issue is drawn in three parts (`issueItem`): **What it means** (the description,
+     without its trailing guide link: `splitDescription`), **Found on this page** (`foundTable`:
+     the rows with Lighthouse's column names from `headings` — the first text column, a second
+     text column such as an error's description, and a time / bytes / score column), **How to
+     fix** (the EDS tip, then "Lighthouse's guide: …"). Unmet checklist items under **Not met**.
+   - **Expected issues** (`EXPECTED`, today only `is-crawlable` on aem.page / aem.live / hlx
+     hosts): grey dot, an "Expected on aem.live" badge, listed last, left out of the tab count,
+     a **Why** part instead of How to fix. Add others here when a check fails by design.
    - `edsTip(id)` maps about 60 audit ids (Lighthouse 12 and 13 names) to ~23 Edge Delivery
      Services next steps (`TIP` / `TIP_FOR`). Keep them short, accurate and EDS-specific; add new
      audit ids as Lighthouse renames them.

@@ -31,7 +31,8 @@ You need:
    **(i)** next to **Pages** explains the formats.
 2. **Enter your API key** on the right. The **(i)** next to it explains how to get and protect
    one.
-3. **Choose Mobile, Desktop or both** (both are ticked to start with).
+3. **Choose Mobile, Desktop or both** (Mobile is ticked to start with; ticking Desktop doubles the
+   requests and the time).
 4. **Click Run analysis.** Each row of the results appears as soon as its pages are scored; the
    score tiles show a loader until the whole run is done. **Cancel** stops the run and keeps
    the rows already finished.
@@ -145,11 +146,20 @@ live and EDS pair it opens on the **EDS page**, with the **Live page** on a seco
 - **Real visitors:** Chrome UX Report values (LCP, INP, CLS, FCP, TTFB) for the page, or the
   whole site's when the page has none; new and aem.live pages usually have none.
 
-Each issue opens to show Lighthouse's explanation (with its **Learn more** link), an **On Edge
-Delivery Services** next step where one applies (for example: load third-party scripts from
-`scripts/delayed.js`, keep the LCP image in the first section, use the fallback-font
-technique, set the description in the Metadata block), and the affected files or elements with
-how much each costs. **Open in PageSpeed Insights** opens Google's full report for the page.
+Each issue opens in three parts:
+
+- **What it means:** Lighthouse's explanation.
+- **Found on this page:** the affected files or elements, in a small table with Lighthouse's own
+  column names (for example *URL · Transfer Size · Est Savings*, or *Blocking Directive
+  Source*).
+- **How to fix:** an **On Edge Delivery Services** next step where one applies (for example: load
+  third-party scripts from `scripts/delayed.js`, keep the LCP image in the first section, use the
+  fallback-font technique, set the description in the Metadata block), then Lighthouse's guide.
+
+Issues that are **expected** on the page are grey, listed last, left out of the tab's count and
+explained instead of fixed: for example *Page is blocked from indexing* on aem.page / aem.live,
+which ask search engines not to index them. **Open in PageSpeed Insights** opens Google's full
+report for the page.
 
 ![A page's details: the EDS and Live tabs, the category tabs with their issue counts, and an open issue with its explanation, the Edge Delivery Services next step and the files involved (addresses from Lighthouse's own test page)](screenshots/5-details.png)
 

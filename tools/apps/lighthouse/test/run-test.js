@@ -56,6 +56,7 @@ async (page) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  out.defaultDevices = await page.evaluate(() => [...document.querySelectorAll('.check input')].map((c) => `${c.value}:${c.checked}`));
   out.inFrameTop = await page.evaluate(() => document.documentElement.classList.contains('in-frame'));
   out.font = await page.evaluate(() => getComputedStyle(document.querySelector('h1')).fontFamily);
   out.runBtnBg = await page.evaluate(() => getComputedStyle(document.querySelector('.form button.primary')).backgroundColor);
@@ -68,6 +69,8 @@ async (page) => {
     'https://www.example.com/bad,https://main--mysite--myorg.aem.live/contact',
   ].join('\n'));
   await page.fill('#lh-key', 'AIzaXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX');
+  // Mobile is ticked by default; these runs use both devices
+  await page.check('.check input[value=desktop]');
   await page.click('button:has-text("Run analysis")');
   await page.waitForFunction(() => document.querySelector('.output .tiles') && document.querySelector('.form progress').hidden, null, { timeout: 20000 });
   out.pairCalls = await page.evaluate(() => window.__calls.length);

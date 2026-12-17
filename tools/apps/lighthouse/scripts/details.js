@@ -77,13 +77,19 @@ const LABEL_TYPES = ['url', 'node', 'source-location', 'text', 'code'];
 const VALUE_TYPES = ['bytes', 'ms', 'timespanMs', 'numeric'];
 
 // The rows of a table: what (a URL, an element, a text) and how much (time, bytes, score).
+const headingLabel = (h) => (typeof h?.label === 'string' ? h.label : h?.text || '');
+
+// The rows of a table: what (a URL, an element, a text), how much (time, bytes, score) and a
+// second text column when there is one (e.g. an error's description), with Lighthouse's names
+// for those columns.
 function tableRows(table) {
   const headings = table.headings || [];
-  const labelHeading = headings.find((h) => LABEL_TYPES.includes(h.valueType));
+  const textHeadings = headings.filter((h) => LABEL_TYPES.includes(h.valueType));
+  const [labelHeading, detailHeading] = textHeadings;
   const valueHeadings = headings.filter((h) => VALUE_TYPES.includes(h.valueType));
   const valueHeading = valueHeadings.find((h) => /^wasted/.test(h.key))
     || valueHeadings[valueHeadings.length - 1];
-  return (table.items || []).map((item) => {
+  const rows = (table.items || []).map((item) => {
     const raw = labelHeading ? item[labelHeading.key] : null;
     const label = cellText(raw);
     if (!label) return null;
@@ -92,21 +98,33 @@ function tableRows(table) {
       label,
       code: node?.snippet || '',
       value: valueHeading ? formatValue(item[valueHeading.key], valueHeading.valueType) : '',
+      detail: detailHeading ? cellText(item[detailHeading.key]) : '',
     };
   }).filter(Boolean);
+  const columns = {
+    what: headingLabel(labelHeading),
+    value: valueHeading ? headingLabel(valueHeading) : '',
+    detail: detailHeading ? headingLabel(detailHeading) : '',
+  };
+  return { rows, columns };
 }
 
 // The rows and unmet checks of an audit's details, whatever their shape.
-function readDetails(details, out = { rows: [], checks: [] }) {
+function readDetails(details, out = { rows: [], checks: [], columns: null }) {
   if (!details) return out;
   const { type } = details;
-  if (type === 'table' || type === 'opportunity') out.rows.push(...tableRows(details));
-  else if (type === 'checklist') {
+  if (type === 'table' || type === 'opportunity') {
+    const { rows, columns } = tableRows(details);
+    out.rows.push(...rows);
+    if (!out.columns && rows.length) out.columns = columns;
+  } else if (type === 'checklist') {
     Object.values(details.items || {}).forEach((c) => {
       if (c && c.value === false) out.checks.push(c.label);
     });
   } else if (type === 'node') {
-    out.rows.push({ label: details.nodeLabel || details.selector || '', code: details.snippet || '', value: '' });
+    out.rows.push({
+      label: details.nodeLabel || details.selector || '', code: details.snippet || '', value: '', detail: '',
+    });
   } else if (type === 'list') {
     (details.items || []).forEach((sub) => readDetails(sub, out));
   }
@@ -122,7 +140,7 @@ function timeSaved(audit) {
 }
 
 function issueOf(audit, weight) {
-  const { rows, checks } = readDetails(audit.details);
+  const { rows, checks, columns } = readDetails(audit.details);
   return {
     id: audit.id,
     title: audit.title,
@@ -134,6 +152,7 @@ function issueOf(audit, weight) {
     savedBytes: audit.details?.overallSavingsBytes || 0,
     rows: rows.slice(0, MAX_ROWS),
     more: Math.max(0, rows.length - MAX_ROWS),
+    columns: columns || { what: '', value: '', detail: '' },
     checks,
   };
 }
@@ -386,41 +405,115 @@ function rowList(rows, more) {
   return ul;
 }
 
-function issueItem(issue) {
-  const item = el('details', `lhx-issue ${band(issue.score)}`);
+// Adobe preview/live hosts ask search engines not to index them (X-Robots-Tag: noindex).
+const AEM_HOST = /^https?:\/\/[^/]+\.(aem|hlx)\.(page|live)(\/|$)/i;
+// Issues that are expected on some pages, and why.
+const EXPECTED = {
+  'is-crawlable': (url) => (AEM_HOST.test(url)
+    ? 'aem.page and aem.live addresses ask search engines not to index them (X-Robots-Tag: noindex), so this check always fails there. It doesn\'t happen on the production address: nothing to fix.'
+    : ''),
+};
+const expectedReason = (issue, url) => EXPECTED[issue.id]?.(url) || '';
+
+// Lighthouse's description ends with its guide ("[Learn more about …](https://…)."): keep the
+// explanation, and the guide as a separate link.
+function splitDescription(text) {
+  const m = text.match(/\s*\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)\.?\s*$/);
+  if (!m) return { text, guide: null };
+  return { text: text.slice(0, m.index).trim(), guide: { label: m[1], href: m[2] } };
+}
+
+function part(title, ...nodes) {
+  const s = el('div', 'lhx-part');
+  s.append(el('h4', '', title), ...nodes);
+  return s;
+}
+
+// The affected items as a small table, with Lighthouse's column names.
+function foundTable(issue) {
+  const { columns } = issue;
+  const table = el('table', 'lhx-found');
+  const head = el('tr');
+  head.append(el('th', '', columns.what || 'Item'));
+  if (columns.detail) head.append(el('th', '', columns.detail));
+  if (columns.value) head.append(el('th', 'num', columns.value));
+  const thead = el('thead');
+  thead.append(head);
+  const tbody = el('tbody');
+  issue.rows.forEach((r) => {
+    const tr = el('tr');
+    const what = el('td', 'what');
+    what.append(el('span', '', r.label));
+    if (r.code) what.append(el('code', '', r.code));
+    tr.append(what);
+    if (columns.detail) tr.append(el('td', 'detail', r.detail));
+    if (columns.value) tr.append(el('td', 'num', r.value));
+    tbody.append(tr);
+  });
+  table.append(thead, tbody);
+  const wrap = el('div', 'lhx-found-wrap');
+  wrap.append(table);
+  if (issue.more) wrap.append(el('p', 'more', `and ${issue.more} more`));
+  return wrap;
+}
+
+function issueItem(issue, url) {
+  const expected = expectedReason(issue, url);
+  const item = el('details', `lhx-issue ${expected ? 'expected' : band(issue.score)}`);
   const summary = el('summary');
   const title = el('span', 'title');
   title.append(...inline(issue.title));
   summary.append(el('span', 'dot'), title);
-  if (issue.display) summary.append(el('span', 'saving', issue.display));
+  if (expected) summary.append(el('span', 'expected-badge', 'Expected on aem.live'));
+  else if (issue.display) summary.append(el('span', 'saving', issue.display));
   item.append(summary);
+
   const body = el('div', 'lhx-issue-body');
-  if (issue.description) body.append(richText(issue.description));
-  const tip = edsTip(issue.id);
-  if (tip) {
-    const box = el('div', 'lhx-tip');
-    box.append(el('strong', '', 'On Edge Delivery Services'), el('p', '', tip.replace(/^On Edge Delivery Services, /, '').replace(/^./, (c) => c.toUpperCase())));
-    body.append(box);
-  }
+  const { text, guide } = splitDescription(issue.description);
+  if (text) body.append(part('What it means', richText(text)));
+  if (issue.rows.length) body.append(part('Found on this page', foundTable(issue)));
   if (issue.checks.length) {
     const ul = el('ul', 'lhx-checks');
     issue.checks.forEach((c) => ul.append(el('li', '', c)));
-    body.append(ul);
+    body.append(part('Not met', ul));
   }
-  if (issue.rows.length) body.append(rowList(issue.rows, issue.more));
+  const fix = [];
+  if (expected) {
+    fix.push(el('p', 'lhx-expected', expected));
+  } else {
+    const tip = edsTip(issue.id);
+    if (tip) {
+      const box = el('div', 'lhx-tip');
+      box.append(el('strong', '', 'On Edge Delivery Services'), el('p', '', tip.replace(/^On Edge Delivery Services, /, '').replace(/^./, (c) => c.toUpperCase())));
+      fix.push(box);
+    }
+    if (guide) {
+      const p = el('p', 'lhx-guide');
+      p.append('Lighthouse\'s guide: ', link(guide.label, guide.href));
+      fix.push(p);
+    }
+  }
+  if (fix.length) body.append(part(expected ? 'Why' : 'How to fix', ...fix));
   item.append(body);
   return item;
 }
 
-function issueList(issues, none) {
+// The issues to fix first, then the ones expected on this page.
+function issueList(issues, none, url) {
   const wrap = el('div', 'lhx-issues');
   if (!issues.length) {
     wrap.append(el('p', 'lhx-none', none));
     return wrap;
   }
-  issues.forEach((i) => wrap.append(issueItem(i)));
+  const real = issues.filter((i) => !expectedReason(i, url));
+  const expected = issues.filter((i) => expectedReason(i, url));
+  if (!real.length) wrap.append(el('p', 'lhx-none', none));
+  [...real, ...expected].forEach((i) => wrap.append(issueItem(i, url)));
   return wrap;
 }
+
+// The number of issues to fix (expected ones left out).
+const issueCount = (issues, url) => issues.filter((i) => !expectedReason(i, url)).length;
 
 function block(title, ...nodes) {
   const s = el('section', 'lhx-block');
@@ -428,7 +521,7 @@ function block(title, ...nodes) {
   return s;
 }
 
-function performanceTab(d) {
+function performanceTab(d, url) {
   const out = [];
   const lab = el('dl', 'lhx-lab');
   d.lab.forEach((m) => {
@@ -456,7 +549,7 @@ function performanceTab(d) {
   }
   if (d.shifts.length) out.push(block('Elements that shifted the layout', rowList(d.shifts, 0)));
   if (d.longTasks.length) out.push(block('Longest main-thread tasks', rowList(d.longTasks, 0)));
-  out.push(block('What to improve', issueList(d.issues.performance, 'No performance issues found.')));
+  out.push(block('What to improve', issueList(d.issues.performance, 'No performance issues found.', url)));
   return out;
 }
 
@@ -558,7 +651,7 @@ export function openDetails(row) {
       const tabs = el('div', 'lhx-panel-tabs');
       tabs.setAttribute('role', 'tablist');
       const sections = [
-        ...CATEGORIES.map(([key, label]) => [key, label, d.issues[key].length]),
+        ...CATEGORIES.map(([key, label]) => [key, label, issueCount(d.issues[key], page.url)]),
         ['field', 'Real visitors', null],
       ];
       sections.forEach(([key, label, count]) => {
@@ -579,11 +672,11 @@ export function openDetails(row) {
 
       const content = el('div', 'lhx-panel-content');
       content.setAttribute('role', 'tabpanel');
-      if (tab === 'performance') content.append(...performanceTab(d));
+      if (tab === 'performance') content.append(...performanceTab(d, page.url));
       else if (tab === 'field') content.append(...fieldTab(d.field));
       else {
         const label = CATEGORIES.find(([k]) => k === tab)[1];
-        content.append(issueList(d.issues[tab], `No failed ${label} checks.`));
+        content.append(issueList(d.issues[tab], `No ${label} issues to fix.`, page.url));
       }
       body.append(content);
     }

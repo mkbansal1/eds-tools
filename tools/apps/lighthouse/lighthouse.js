@@ -1313,7 +1313,7 @@ function init(block) {
     const c = el('input');
     c.type = 'checkbox';
     c.value = s;
-    c.checked = true;
+    c.checked = s === 'mobile';
     l.append(c, ` ${s === 'mobile' ? 'Mobile' : 'Desktop'}`);
     strat.append(l);
     return c;

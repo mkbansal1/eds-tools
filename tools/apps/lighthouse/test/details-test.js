@@ -15,6 +15,24 @@ async (page) => {
       lh.requestedUrl = url;
       lh.finalUrl = url;
       lh.finalDisplayedUrl = url;
+      if (url.includes('.aem.live')) {
+        // as on aem.live: the page asks search engines not to index it
+        lh.audits['is-crawlable'] = {
+          id: 'is-crawlable',
+          title: 'Page is blocked from indexing',
+          description: 'Search engines are unable to include your pages in search results if they don\'t have permission to crawl them. [Learn more about crawler directives](https://developer.chrome.com/docs/lighthouse/seo/is-crawlable/).',
+          score: 0,
+          scoreDisplayMode: 'binary',
+          details: {
+            type: 'table',
+            headings: [{ key: 'source', valueType: 'code', label: 'Blocking Directive Source' }],
+            items: [
+              { source: 'x-robots-tag: noindex, nofollow' },
+              { source: { type: 'source-location', url: `${new URL(url).origin}/robots.txt`, line: 25, column: 0, urlProvider: 'network' } },
+            ],
+          },
+        };
+      }
       if (url.includes('example.com')) {
         // a slightly better live page, so the comparison has numbers
         lh.categories.performance.score = 0.25;
@@ -46,9 +64,9 @@ async (page) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
-  await page.uncheck('.check input[value=desktop]');
   const out = {};
+  out.defaultDevices = await page.evaluate(() => [...document.querySelectorAll('.check input')].map((c) => `${c.value}:${c.checked}`));
+  await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
   const panel = () => page.evaluate(() => {
     const d = document.querySelector('#lh-details');
     if (!d) return null;
@@ -90,6 +108,14 @@ async (page) => {
       checks: [...i.querySelectorAll('.lhx-checks li')].map((li) => li.textContent),
     };
   });
+  out.firstIssueParts = await page.evaluate(() => {
+    const i = document.querySelector('#lh-details .lhx-issue[open]');
+    return {
+      parts: [...i.querySelectorAll('.lhx-part h4')].map((h) => h.textContent),
+      columns: [...i.querySelectorAll('.lhx-found th')].map((th) => th.textContent),
+      guide: i.querySelector('.lhx-guide')?.textContent || '',
+    };
+  });
   await page.screenshot({ path: '/tmp/playwright/lh-test/details-performance.png' });
   await page.click('#lh-details .lhx-panel-tab:has-text("Accessibility")');
   out.accessibility = await panel();
@@ -101,6 +127,23 @@ async (page) => {
   await page.screenshot({ path: '/tmp/playwright/lh-test/details-a11y.png' });
   await page.click('#lh-details .lhx-panel-tab:has-text("SEO")');
   out.seo = (await panel()).issues;
+  out.seoTab = (await panel()).tabs.find((t) => t.startsWith('SEO'));
+  // the expected issue: last, grey, explained, with its rows under Lighthouse's column name
+  await page.click('#lh-details .lhx-issue.expected summary');
+  out.expected = await page.evaluate(() => {
+    const i = document.querySelector('#lh-details .lhx-issue.expected');
+    return {
+      last: i === [...document.querySelectorAll('#lh-details .lhx-issue')].pop(),
+      badge: i.querySelector('.expected-badge')?.textContent,
+      parts: [...i.querySelectorAll('.lhx-part h4')].map((h) => h.textContent),
+      columns: [...i.querySelectorAll('.lhx-found th')].map((th) => th.textContent),
+      rows: [...i.querySelectorAll('.lhx-found tbody tr')].map((tr) => tr.textContent),
+      why: i.querySelector('.lhx-expected')?.textContent.slice(0, 80),
+      meaning: i.querySelector('.lhx-desc')?.textContent,
+    };
+  });
+  const box = await (await page.$('#lh-details .lhx-issue.expected')).boundingBox();
+  await page.screenshot({ path: '/tmp/playwright/lh-test/details-expected.png', clip: { x: box.x - 8, y: box.y - 8, width: box.width + 16, height: box.height + 16 } });
   await page.click('#lh-details .lhx-panel-tab:has-text("Best Practices")');
   out.bp = (await panel()).issues;
   await page.click('#lh-details .lhx-panel-tab:has-text("Real visitors")');

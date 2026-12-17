@@ -1585,6 +1585,109 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   .lhx-phases li { grid-template-columns: 110px minmax(0, 1fr) 56px; }
 }
 
+/* an issue, in three parts: What it means / Found on this page / How to fix */
+.lhx-part {
+  display: grid;
+  gap: 6px;
+}
+
+.lhx-part h4 {
+  margin: 0;
+  color: var(--s2-gray-700);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.lhx-panel .lhx-found-wrap {
+  display: grid;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.lhx-panel .lhx-found {
+  width: 100%;
+  border: 1px solid var(--s2-gray-200);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx-panel .lhx-found th {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--s2-gray-200);
+  background: var(--s2-gray-75);
+  color: var(--s2-gray-800);
+  font-weight: 700;
+  text-align: left;
+}
+
+.lhx-panel .lhx-found :is(td.what, td.detail, td.num) {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--s2-gray-200);
+  vertical-align: top;
+}
+
+.lhx-panel .lhx-found tr:last-child :is(td.what, td.detail, td.num) { border-bottom: 0; }
+
+.lhx-panel .lhx-found .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.lhx-panel .lhx-found .what span,
+.lhx-panel .lhx-found .detail { overflow-wrap: anywhere; }
+
+.lhx-panel .lhx-found .what code {
+  display: block;
+  max-width: 520px;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--muted);
+  font: 11px/16px ui-monospace, menlo, consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lhx-panel .lhx-found-wrap .more {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lhx-guide {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* an issue that is expected on this page (e.g. no indexing on aem.live): grey, explained */
+.lhx-issue.expected .dot { background: var(--s2-gray-400); }
+
+.lhx-issue .expected-badge {
+  padding: 0 8px;
+  border-radius: 9px;
+  background: var(--s2-gray-100);
+  color: var(--s2-gray-800);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.lhx-expected {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--s2-gray-75);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 @media (width >= 900px) {
   .lhx .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
