@@ -50,9 +50,13 @@ async (page) => {
     };
   });
   await page.goto('http://localhost:3000/tools/apps/lighthouse/lighthouse.html');
+  // step 1: the API key (kept for the tab, so it may already be set)
+  if (await page.isVisible('#lh-key')) {
+    await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
+    await page.click('button:has-text("Save and continue")');
+  }
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
   await page.uncheck('.check input[value=desktop]');
   const base = 'https://main--mysite--myorg.aem.live';
   await page.fill('#lh-paste', ['/', '/missing', '/warned', '/broken', '/down', '/moved'].map((p) => base + p).join('\n'));
@@ -63,12 +67,12 @@ async (page) => {
     url: r.querySelector('.page-cell .row-open, .page-cell strong')?.textContent,
     cls: r.className,
     perf: r.children[1].textContent,
-    status: r.lastElementChild.textContent,
+    reason: r.querySelector('.reason-cell')?.textContent || '',
   })));
   out.tiles = await page.evaluate(() => [...document.querySelectorAll('.tiles .tile')].map((t) => t.innerText.replace(/\s+/g, ' ')));
   out.note = await page.textContent('.run-note');
   const popup = async (i) => {
-    await page.click(`.output tbody tr:nth-child(${i}) .row-error-btn`);
+    await page.click(`.output tbody tr:nth-child(${i}) .row-open`);
     const r = await page.evaluate(() => {
       const d = document.querySelector('#lh-row-error');
       return { title: d.querySelector('h2').textContent, summary: d.querySelector('.lhx-dialog-heading p').textContent, facts: d.querySelector('.lhx-facts').innerText.replace(/\s+/g, ' '), advice: d.querySelector('.lhx-callout li').textContent };
@@ -80,7 +84,7 @@ async (page) => {
   out.warned = await popup(3);
   out.broken = await popup(4);
   out.down = await popup(5);
-  await page.click('.output tbody tr:nth-child(2) .row-error-btn');
+  await page.click('.output tbody tr:nth-child(2) .row-open');
   const box = await (await page.$('#lh-row-error')).boundingBox();
   await page.screenshot({ path: '/tmp/playwright/lh-test/404-popup.png', clip: { x: box.x - 16, y: box.y - 16, width: box.width + 32, height: box.height + 32 } });
   await page.keyboard.press('Escape');

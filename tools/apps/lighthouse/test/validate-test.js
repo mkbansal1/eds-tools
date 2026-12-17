@@ -20,6 +20,11 @@ async (page) => {
     };
   });
   await page.goto('http://localhost:3000/tools/apps/lighthouse/lighthouse.html');
+  // step 1: the API key (kept for the tab, so it may already be set)
+  if (await page.isVisible('#lh-key')) {
+    await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
+    await page.click('button:has-text("Save and continue")');
+  }
   const out = {};
   const state = () => page.evaluate(() => ({
     info: document.querySelector('.info').textContent,
@@ -52,16 +57,7 @@ async (page) => {
     'https://www.example.com/e,https://www.example.com/e',
   ].join('\n'));
   out.pasteNothingValid = await paste('https://www.example.com/\nhttps://main--mysite--myorg.aem.page/');
-  // key checks
   await page.fill('#lh-paste', 'https://main--mysite--myorg.aem.live/');
-  out.keyEmpty = await state();
-  await page.fill('#lh-key', 'abc');
-  out.keyShort = await state();
-  await page.fill('#lh-key', 'AIza' + 'X'.repeat(30));
-  out.keyLen = await state();
-  await page.fill('#lh-key', 'AIza' + 'X'.repeat(30) + '!!!!!');
-  out.keyChars = await state();
-  await page.fill('#lh-key', KEY);
   out.keyOk = await state();
   await page.uncheck('.check input[value=mobile]');
   await page.uncheck('.check input[value=desktop]');

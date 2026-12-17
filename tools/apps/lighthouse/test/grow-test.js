@@ -6,8 +6,12 @@ async (page) => {
   const out = {};
   // native field-sizing (Chrome)
   await page.goto('http://localhost:3000/tools/apps/lighthouse/lighthouse.html');
+  // step 1: the API key (kept for the tab, so it may already be set)
+  if (await page.isVisible('#lh-key')) {
+    await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
+    await page.click('button:has-text("Save and continue")');
+  }
   out.empty = await h();
-  out.hint = await page.textContent('.field-hint');
   out.describedBy = await page.getAttribute('#lh-paste', 'aria-describedby');
   await page.click('#lh-paste');
   for (let i = 1; i <= 6; i += 1) {
@@ -25,6 +29,11 @@ async (page) => {
     CSS.supports = (a, b) => (String(a).includes('field-sizing') ? false : real(a, b));
   });
   await page.goto('http://localhost:3000/tools/apps/lighthouse/lighthouse.html');
+  // step 1: the API key (kept for the tab, so it may already be set)
+  if (await page.isVisible('#lh-key')) {
+    await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
+    await page.click('button:has-text("Save and continue")');
+  }
   await page.addStyleTag({ content: '#lh-paste { field-sizing: fixed !important; }' });
   out.fbEmpty = await h();
   await page.click('#lh-paste');

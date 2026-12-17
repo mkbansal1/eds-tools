@@ -591,7 +591,8 @@ function makePanel() {
 /**
  * Opens the details popup for a row.
  * @param {{ title: string, device: string, deviceLabel: string,
- *   pages: { label: string, url: string, rec: object }[] }} row
+ *   pages: { label: string, url: string, rec: object }[],
+ *   failed?: (page: object) => Node[] }} row  failed: what to show for a page that failed
  */
 export function openDetails(row) {
   panel = panel || makePanel();
@@ -635,7 +636,9 @@ export function openDetails(row) {
     const body = el('div', 'lhx-panel-body');
     if (rec.status !== 'ok' || !rec.details) {
       const box = el('div', 'run-error');
-      box.append(el('h3', '', 'This page couldn\'t be scored'), el('p', '', rec.error || 'No details.'));
+      box.append(el('h3', '', 'This page couldn\'t be scored'));
+      if (row.failed) box.append(...row.failed(page));
+      else box.append(el('p', '', rec.error || 'No details.'));
       body.append(box);
     } else {
       const d = rec.details;

@@ -53,6 +53,11 @@ async (page) => {
   });
   const out = {};
   await page.goto('http://localhost:3000/tools/apps/lighthouse/lighthouse.html');
+  // step 1: the API key (kept for the tab, so it may already be set)
+  if (await page.isVisible('#lh-key')) {
+    await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
+    await page.click('button:has-text("Save and continue")');
+  }
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -68,7 +73,6 @@ async (page) => {
     'https://www.example.com/about,https://main--mysite--myorg.aem.live/about',
     'https://www.example.com/bad,https://main--mysite--myorg.aem.live/contact',
   ].join('\n'));
-  await page.fill('#lh-key', 'AIzaXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX');
   // Mobile is ticked by default; these runs use both devices
   await page.check('.check input[value=desktop]');
   await page.click('button:has-text("Run analysis")');

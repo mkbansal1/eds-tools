@@ -26,11 +26,15 @@ async (page) => {
     };
   });
   await page.goto('http://localhost:3000/tools/apps/lighthouse/lighthouse.html');
+  // step 1: the API key (kept for the tab, so it may already be set)
+  if (await page.isVisible('#lh-key')) {
+    await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
+    await page.click('button:has-text("Save and continue")');
+  }
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const out = {};
-  await page.fill('#lh-key', KEY);
   await page.uncheck('.check input[value=desktop]');
   await page.fill('#lh-paste', [
     'https://www.example.com/,https://main--mysite--myorg.aem.live/',
@@ -39,13 +43,14 @@ async (page) => {
     'https://www.example.com/nothtml-live,https://main--mysite--myorg.aem.live/nothtml-eds',
   ].join('\n'));
   await page.click('button:has-text("Run analysis")');
-  // shortly after: rows that finished are shown, tiles are loading, Download is disabled
+  // shortly after: rows that finished are shown, one loader in place of the tiles,
+  // Download is disabled
   await page.waitForFunction(() => document.querySelectorAll('.output tbody tr').length >= 1, null, { timeout: 10000 });
   out.during = await page.evaluate(() => ({
     rows: [...document.querySelectorAll('.output tbody tr')].map((r) => r.querySelector('.page-cell .row-open, .page-cell strong')?.textContent),
-    loadingTiles: document.querySelectorAll('.tiles .tile.loading').length,
-    shimmer: getComputedStyle(document.querySelector('.skeleton')).animationName,
-    busy: document.querySelector('.tiles').getAttribute('aria-busy'),
+    tiles: document.querySelectorAll('.tiles').length,
+    loader: document.querySelector('.summary-loader')?.getAttribute('role'),
+    spin: getComputedStyle(document.querySelector('.summary-loader .spinner')).animationName,
     downloadDisabled: document.querySelector('.output .actions button.primary').disabled,
     note: document.querySelector('.run-note')?.textContent,
     running: !document.querySelector('.form progress').hidden,
@@ -55,8 +60,7 @@ async (page) => {
     rows: [...document.querySelectorAll('.output tbody tr')].map((r) => ({
       path: r.querySelector('.page-cell .row-open, .page-cell strong')?.textContent,
       cls: r.className,
-      info: !!r.querySelector('.row-error-btn'),
-      status: r.lastElementChild.textContent,
+      reason: r.querySelector('.reason-cell, .row-reason')?.textContent || '',
     })),
     tiles: [...document.querySelectorAll('.tiles .tile')].map((t) => t.innerText.replace(/\s+/g, ' ')),
     loadingTiles: document.querySelectorAll('.tiles .tile.loading').length,
@@ -67,15 +71,21 @@ async (page) => {
     partialBg: getComputedStyle(document.querySelector('tr.row-partial')).backgroundColor,
   }));
   out.calls = await page.evaluate(() => window.__calls);
-  // the (i) of the half-failed pair, then of the fully failed pair
-  await page.click('tr.row-partial .row-error-btn');
-  out.partialPopup = await page.evaluate(() => {
-    const d = document.querySelector('#lh-row-error');
-    return { open: d.open, modal: d.matches(':modal'), title: d.querySelector('h2').textContent, summary: d.querySelector('.lhx-dialog-heading p').textContent, sections: [...d.querySelectorAll('.lhx-section h3')].map((h) => h.textContent), facts: d.querySelector('.lhx-facts').innerText.replace(/\s+/g, ' '), advice: d.querySelector('.lhx-callout li').textContent, action: d.querySelector('.lhx-dialog-foot a')?.href };
+  // the half-failed pair opens its details: the failed EDS page shows the error and what to do,
+  // the Live page its scores
+  await page.click('tr.row-partial .row-open');
+  out.partialDetails = await page.evaluate(() => {
+    const d = document.querySelector('#lh-details');
+    const box = d.querySelector('.run-error');
+    return { open: d.open, modal: d.matches(':modal'), pageTabs: [...d.querySelectorAll('.lhx-page-tab')].map((b) => `${b.textContent}:${b.getAttribute('aria-pressed')}`), title: box?.querySelector('h3').textContent, facts: box?.querySelector('.lhx-facts').innerText.replace(/\s+/g, ' '), advice: box?.querySelector('.lhx-callout li').textContent };
   });
+  const pbox = await (await page.$('#lh-details')).boundingBox();
+  await page.screenshot({ path: '/tmp/playwright/lh-test/partial-details.png', clip: { x: pbox.x - 8, y: pbox.y - 8, width: pbox.width + 16, height: Math.min(600, pbox.height + 16) } });
+  await page.click('#lh-details .lhx-page-tab:has-text("Live page")');
+  out.partialLive = await page.evaluate(() => [...document.querySelectorAll('#lh-details .lhx-panel-scores li')].map((li) => li.textContent));
   await page.keyboard.press('Escape');
-  out.focusBack = await page.evaluate(() => document.activeElement.classList.contains('row-error-btn'));
-  await page.click('tr.row-failed .row-error-btn');
+  out.focusBack = await page.evaluate(() => document.activeElement.classList.contains('row-open'));
+  await page.click('tr.row-failed td.reason-cell');
   out.failedPopup = await page.evaluate(() => {
     const d = document.querySelector('#lh-row-error');
     return { title: d.querySelector('h2').textContent, sections: [...d.querySelectorAll('.lhx-section h3')].map((h) => h.textContent) };

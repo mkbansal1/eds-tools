@@ -8,7 +8,7 @@ and Desktop, and shows the four scores (Performance, Accessibility, Best Practic
 Core Web Vitals behind them. Give it a site's live pages next to their Edge Delivery Services
 (EDS) versions, and it shows how much each page improved.
 
-![Lighthouse Scores comparing five live pages with their EDS versions: four score tiles with the change, and a table per page](screenshots/2-compare.png)
+![Lighthouse Scores comparing five live pages with their EDS versions: the Mobile / Desktop switch, four score tiles with the change, and a table per page](screenshots/2-compare.png)
 
 ## Open it
 
@@ -24,28 +24,33 @@ You need:
 
 ## How to use it
 
-1. **Give it the pages.** Type or paste the addresses into **Pages**, one per line (press Enter
+1. **Set up your API key.** The first time you open the tool (in a tab), it asks for the key:
+   paste it and click **Save and continue**. The **(i)** next to the field explains how to get
+   and protect one. To change or remove it later, click **Settings** at the top right.
+2. **Give it the pages.** Type or paste the addresses into **Pages**, one per line (press Enter
    for a new line; the box grows with the list), or click **Upload CSV**
    (**Download sample** gives you a file to start from). Under the box the page says what's
    ready, for example "5 page pairs ready to compare", and how many lines it skipped. The
    **(i)** next to **Pages** explains the formats.
-2. **Enter your API key** on the right. The **(i)** next to it explains how to get and protect
-   one.
 3. **Choose Mobile, Desktop or both** (Mobile is ticked to start with; ticking Desktop doubles the
    requests and the time).
-4. **Click Run analysis.** Each row of the results appears as soon as its pages are scored; the
-   score tiles show a loader until the whole run is done. **Cancel** stops the run and keeps
-   the rows already finished.
-5. **Read the results.** Switch between Mobile and Desktop above the score tiles. **Select a row**
-   (its page name, or anywhere on it) for the page's details: what to improve, with next steps
-   (see [A page's details](#a-pages-details)). A red or orange row couldn't be fully scored:
-   select the **(i)** at its start for the reason and what to do.
+4. **Click Run analysis.** Each row of the results appears as soon as its pages are scored; one
+   loader says how many are finished, and the score tiles appear when the whole run is done.
+   **Cancel** stops the run and keeps the rows already finished.
+5. **Read the results.** With both devices, switch between **Mobile** and **Desktop** next to
+   **Results**; with one, its name is shown there. **Select a row** (its page name, or anywhere on
+   it) for the page's details: what to improve, with next steps (see
+   [A page's details](#a-pages-details)). A row that couldn't be scored is red and says why in
+   place of its scores, for example "404 · Page not found": select it for the details and what
+   to do.
 6. Click **Download Excel** for the report (available when the run ends).
 
 Each page takes about 13 seconds, two at a time: 30 pages on Mobile and Desktop take about
 8 minutes. Keep the tab open while it runs.
 
-![The form: a list of pasted live and EDS pages, the API key, and Mobile and Desktop ticked](screenshots/1-form.png)
+![Step 1: set up your API key, with Save and continue and a link to get a key](screenshots/0-setup.png)
+
+![The form: a list of pasted live and EDS pages, Mobile ticked, and Settings at the top right](screenshots/1-form.png)
 
 ## Which lists work
 
@@ -87,8 +92,8 @@ https://www.example.com/about,https://main--mysite--myorg.aem.live/about
 - Lines that don't follow these rules are **skipped**, and a warning under the box lists each one
   with its line number and the reason. The valid lines can still run. A page listed twice is
   scored once.
-- **Run analysis** stays disabled until there is at least one valid page, a valid API key and
-  Mobile, Desktop or both; a note under the button says what's missing.
+- **Run analysis** stays disabled until there is at least one valid page and Mobile, Desktop or
+  both; a note under the button says what's missing.
 - **Pages must be public.** Google loads each page itself, so pages behind a sign-in can't be
   scored.
 - Addresses must be web pages: `.json` or `.plain.html` addresses fail.
@@ -100,9 +105,12 @@ https://www.example.com/about,https://main--mysite--myorg.aem.live/about
 **Score colours:** green 90 to 100 (good), orange 50 to 89 (needs work), red 0 to 49 (poor).
 
 **For one list of pages:** four tiles with the average score of the pages, and a table with each
-page's scores and its timings: LCP (when the main content appears), CLS (how much the layout
-jumps; 0 is best), TBT (how long the page is too busy to respond; 0 is best), FCP (when anything
-first appears) and Speed Index.
+page's scores.
+
+**Timings in the table:** the Core Web Vitals and the other lab timings are always in a page's
+details. To also show them as table columns, turn on **Show the Core Web Vitals** in **Settings**:
+LCP (when the main content appears), CLS (how much the layout jumps; 0 is best), TBT (how long the
+page is too busy to respond; 0 is best), FCP (when anything first appears) and Speed Index.
 
 **For live and EDS pages:** one row per page pair.
 
@@ -114,20 +122,26 @@ first appears) and Speed Index.
 - A page that answers with an error status (for example **404 Not Found**) counts as failed:
   Lighthouse would otherwise score the site's "not found" page, which says nothing about the
   real page.
-- A pair is **Partial** (orange) when only one of its two pages could be scored, and **Failed**
-  (red) when neither could. The **(i)** at the start of the row shows Google's error and what to
-  do.
+- When only one page of a pair could be scored, the row is orange and says which one failed and
+  why under the page name; selecting it opens the details, with the failed page's error and what
+  to do on its tab. When neither could, the row is red and says why in place of the scores;
+  selecting it shows the errors.
 
 **Why is SEO lower on `aem.live`?** These Adobe addresses ask Google not to list them in search
-results, so Lighthouse takes points off SEO (usually down to about 69). That isn't a fault in the
-page, and it doesn't happen on the site's production address. The results say so when it applies.
-In a live and EDS comparison the live pages aren't affected, so **read the SEO change with this
-in mind**: the EDS pages will score higher on their production address.
+results, so Lighthouse takes points off SEO (often down to between 60 and 70). That isn't a fault
+in the page, and it doesn't happen on the site's production address. So on these addresses the
+tool shows Lighthouse's SEO score, but **colours it by the score without that check**: a 61 that
+would be 100 without it is green, not orange. Point at the score to see the value without the
+check. In a live and EDS comparison, the SEO **Change** and the SEO tile compare the EDS score
+without the check, so the EDS pages aren't marked worse for it; the tile says so. The results note
+says when it applies. The Excel report keeps Lighthouse's own scores, with the same note.
 
 **Field data:** when Google has real-visitor data for a page (from the Chrome UX Report), the
 Excel report adds it. New or low-traffic sites usually have none.
 
-![Scores for six EDS pages: four tiles with the averages, the SEO note, and the table](screenshots/3-scores.png)
+![Scores for six EDS pages on Mobile: four tiles with the averages, the SEO note, and the table](screenshots/3-scores.png)
+
+![Settings: the API key, Remove the key, and Show the Core Web Vitals in the results table](screenshots/6-settings.png)
 
 ## A page's details
 
@@ -182,8 +196,10 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 
 ## Your API key
 
-- The key is shown as dots and can't be copied back out. It is kept only in this browser tab (gone when you close it)
-  and sent only to Google. The **×** inside the key field removes it at once.
+- The tool asks for the key first and keeps it only in this browser tab (gone when you close
+  it); it is sent only to Google. It is shown as dots and can't be copied back out.
+- **Settings** (top right) shows the key: change it there, or **Remove the key** to go back to
+  the first step.
 - Like any key used in a browser, it can be seen in the browser's developer tools. So:
   - restrict it to the **PageSpeed Insights API** in Google Cloud (API restriction);
   - where you can, also restrict it to the sites the tool is opened from (website restriction);
@@ -195,7 +211,7 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 
 - The tool runs in your browser. Your file is read there and never uploaded anywhere.
 - The page addresses and your key go only to Google PageSpeed Insights, which loads each page.
-- Nothing is stored, apart from the key in this tab until you close it.
+- Nothing is stored, apart from the key and your Settings in this tab until you close it.
 
 ## Good to know
 
@@ -203,7 +219,7 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 - Scores move a little from run to run (that's Lighthouse); compare averages over several pages
   rather than single numbers.
 - Each page is requested once: Google's answers are slow, so the tool doesn't retry by itself.
-  If a page fails, check it (the **(i)** says what Google got) and run it again.
+  If a page fails, check it (select its row to see what Google got) and run it again.
 - The tool doesn't find pages: give it the list.
 
 ## When something goes wrong
@@ -219,7 +235,7 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 | A red row, "Page status 404 Not Found" | The page doesn't exist at that address (Lighthouse would only have scored the "not found" page, so the tool shows no scores for it). Check the address and that the page is published on aem.live. |
 | A red row, "Page status 5xx" | The site returned a server error for the page: open it to check it, then run it again later. |
 | A red row, `NOT_HTML` | Google didn't get a normal web page back from the site (often temporary). Open the page in a private window to check it, then run it again. |
-| "The API key isn't valid" (the run stops) | Check the key, or create a new one. |
+| "The API key isn't valid" (the run stops) | Check the key in **Settings**, or create a new one. |
 | "The API key doesn't allow this website" | The key's website restriction doesn't include this page: add the site in Google Cloud, or use another key. |
 | "The PageSpeed Insights API isn't enabled" | Enable the API for the key's Google Cloud project. |
 | "Google's request limit was reached" | The quota is used up or too many requests were sent: wait and run again, or use another key. |

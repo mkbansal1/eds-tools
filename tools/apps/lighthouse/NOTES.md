@@ -62,6 +62,14 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
 
 ## 3. How it works
 
+0. **The API key first** (the owner's ask, Dec 2026): with no valid key in `sessionStorage`
+   (`lh-key`), the page shows step 1 (`.setup`: "Step 1 of 2", "Set up your API key", the key
+   field from `keyField(id)`, **Save and continue** (or Enter), **Get an API key**); the form
+   (`.main`) and the **Settings** button are hidden until a valid key is saved (`showStep()`).
+   **Settings** (gear, top right, `makeDialog('lh-settings')`): the key (filled in; **Remove the
+   key** aborts a run, clears it and shows step 1) and "Show the Core Web Vitals … in the results
+   table" (`lh-settings`, `{ vitals }`, off by default). **Save** refuses an invalid key, stores
+   both, and redraws the results. Both are kept in this tab only (the owner's choice).
 1. **Input** (the owner's decision, Dec 2026: pasted text or a CSV file, **commas only**):
    - **CSV upload** (`scripts/csv.js`): `.csv` files only (others get a message to save as CSV
      (Comma delimited) from Excel). RFC 4180: quoted fields may hold commas, line breaks and
@@ -92,8 +100,8 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    - **The line under the box** (`readyText`) says what is ready, with a green check: "5 page
      pairs ready to compare", "6 pages ready to score", "2 live pages ready to score"; "No valid
      pages to score yet." (red) when none is valid, and file errors in red.
-   - **Run analysis** is disabled until there is a valid page, a valid key and a device;
-     `blocker()` gives the first missing one, shown under the button.
+   - **Run analysis** is disabled until there is a valid page and a device (the key is set up
+     before the form shows); `blocker()` gives the first missing one, shown under the button.
    - **The sample** (`Download sample` next to **Upload CSV**, and in the Pages help): made in the
      browser from `SAMPLE_ROWS` as a Blob URL, `lighthouse-scores-sample.csv`, both columns and
      three made-up pairs. There is no sample file in the repository: the rows live next to the
@@ -117,19 +125,27 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
 6. **Results as they arrive** (`renderResults(container, state, phase)`, phase `running`,
    `done` or `cancelled`): `runAll` writes each result into `state.results` and the view is
    drawn again after each one (the table's sideways scroll and the focused control are kept).
+   - The header: "Results", then the device: a switch (`.devices`, `button.device-tab` with an
+     icon and `aria-pressed`) when both were run, a label (`.device-only`) when only one (the
+     owner: no tabs for one device); **Download Excel** on the right.
    - A row shows once its pages are done for the device on screen (a pair: both pages), in the
-     list's order; above the table, "3 of 10 page pairs finished on Mobile. The others appear as
-     they finish." with a small spinner. Before the first one: "The first results appear here
-     in about 15 seconds."
-   - The tiles show their labels with an animated shimmer (`.skeleton`, still with
-     `prefers-reduced-motion`) until the run ends, then the averages: averages over part of the
-     list could mislead. **Download Excel** is disabled until then.
-   - **Failed rows:** red (`row-failed`; a pair whose two pages failed), orange (`row-partial`;
-     one of the two failed), with an (i) at the start of the row (`row-error-btn`). It opens a
-     popup (`showRowError`, the shared `makeDialog` in red): per failed page its address, device,
-     error type, HTTP status and Google's message, then "What to do" (`errorAdvice`: non-HTML
-     answer, timeout, network, 5xx, 400, other) and **Open the page**. After the run, the note
-     says how many rows failed.
+     list's order. Before the first one: "The first results appear here in about 15 seconds."
+   - While running, **one loader** (`.summary-loader`, `role="status"`, a spinner that stays
+     still with `prefers-reduced-motion`): "Scoring 10 pages… 3 finished". The tiles appear only
+     when the run ends (averages over part of the list could mislead); they have no colour bar,
+     only the number is coloured. **Download Excel** is disabled until then.
+   - **No Status column** (the owner's choice): a failed row (`row-failed`) is red and has one
+     cell across the scores (`td.reason-cell`, `shortReason`: "404 · Page not found", "Timed
+     out", "No web page received", …) ending "— select the row for details"; a half-failed pair
+     (`row-partial`) is orange with the reason under the page name (`.row-reason`, `pairReason`).
+     No (i): the page name is still a button (`row-open`) for the keyboard, and the whole row
+     opens the same as it. A row with no scored page opens the error popup (`showRowError`, the
+     shared `makeDialog` in red): per failed page `errorFacts` (address, device, error type,
+     page or HTTP status, Google's message), then "What to do" (`errorAdvice`) and **Open the
+     page**. A half-failed pair opens the details, whose failed page's tab shows the same facts
+     and advice (`row.failed`). After the run, the note says how many rows couldn't be fully
+     scored.
+   - **Timings columns** (LCP, CLS, TBT, FCP, Speed Index) only with Settings' `vitals` on.
    - **Cancel** keeps the finished rows: "Cancelled: 2 of 6 pages finished."
 7. **Pages that answer with an error status** (`pageProblem`, after a 404 page came back with
    scores): Lighthouse scores whatever page it gets, also a "not found" page, and PageSpeed
@@ -178,7 +194,8 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      Lighthouse's markdown is rendered only as text, `[links](https://…)` and `` `code` ``.
    - Rows: the page name is a button (`row-open`) and the whole row is clickable
      (`tr.clickable`, clicks on links and buttons excepted). Rows with no scored page open the
-     error popup instead.
+     error popup instead. `openDetails` takes an optional `failed(page)` that returns what to
+     show for a page that failed (else its error message).
 10. **Excel:** on **Download Excel**, `scripts/excel.js` and ExcelJS load (the button shows
    "Preparing Excel…"); if that fails, a message says so and the button comes back.
 
@@ -199,10 +216,22 @@ large rewrite, so it stays.
 - **Ranking** (Dashboard): Top and Lowest performers by the average of Mobile and Desktop
   performance; ties by LCP, then URL, so the two lists never share a page. Comparison movers: by
   the percentage change in performance, Desktop first.
-- **The SEO note:** shown only when the `is-crawlable` audit actually fails on an `aem.page` /
-  `aem.live` / `hlx.page` / `hlx.live` URL (they send `X-Robots-Tag: noindex`). In `pairs` mode
-  it adds that the live pages aren't affected, so the EDS SEO scores are lower than they will be
-  on the production address (EDS addresses must be aem.live, so there's no other way to run it).
+- **SEO on aem.page / aem.live** (the owner: "if SEO is 61 on an EDS page, don't show it red";
+  owner's choice: rate without the noindex check): these hosts send `X-Robots-Tag: noindex`, so
+  `is-crawlable` fails and SEO drops, often to 60–70. `seoWithoutNoindex(lh)` recomputes the
+  SEO score from `categories.seo.auditRefs` (weighted mean of the other scored audits) when
+  `is-crawlable` fails on such a host; `rec.seoRating`. `ratingOf(rec, key)` gives it for SEO.
+  - A badge shows Lighthouse's score, **coloured by the rating**, with a tooltip ("100 without
+    the aem.live noindex check …"); list tiles: the average, coloured by the average rating.
+  - Comparison: `row.changes` (the Change chips, the better/worse/same counts) and
+    `stat.ratedImprovement` (the tile's %) compare the ratings, with a tooltip (`RATED_TIP`) and
+    "Compared without the aem.live noindex check" on the tile. `row.scores` and
+    `stat.improvement` stay Lighthouse's own, for the Excel report.
+  - **The SEO note:** shown only when the `is-crawlable` audit actually fails on an `aem.page` /
+    `aem.live` / `hlx.page` / `hlx.live` URL. On screen it says colours and changes leave the
+    check out (`seoNote(…, onScreen)`); in the Excel report, in `pairs` mode, that the live pages
+    aren't affected, so the EDS SEO scores are lower than they will be on the production
+    address.
 - **PWA** isn't measured: Lighthouse no longer has that category.
 
 ## 5. Configuration
@@ -216,28 +245,31 @@ Constants at the top of `lighthouse.js` (no environment file: it's a static page
 | `MIN_SPACING_MS` | 250 | minimum gap between request starts |
 | `TIMEOUT_MS` | 120000 | per-request timeout |
 
-The API key is the only runtime setting. It is kept in `sessionStorage` (`lh-key`); where a frame
-blocks storage, it stays in the field only.
+Runtime settings: the API key (`sessionStorage` `lh-key`) and the Settings popup's options
+(`lh-settings`, JSON: `{ vitals: boolean }`), both for this tab only; where a frame blocks
+storage, they last until the page is reloaded.
 
 ## 6. The screen and design
 
 - **Experience Workspace's shared styles** (`https://da.live/nx2/styles/styles.css`, linked
   first): Adobe Clean and the Spectrum 2 tokens (`--s2-*`). Our CSS comes after and sets
   `color-scheme: light`. Light only, as Experience Workspace is.
-- **Thin and compact** (Dec 2026, the owner's choice): a 24px heading and a one-line intro; the
-  form is one card in two columns:
+- **Thin and compact** (Dec 2026, the owner's choice): a 24px heading and a one-line intro, the
+  **Settings** pill on the right of the heading; step 1 is a card (max 600px) with the key; then
+  the form is one card in two columns:
   - left, **Pages**: label and (i), with **Download sample** and **Upload CSV** on the right; a
     box that starts at 4 lines and grows with the list up to 12, then scrolls
     (`field-sizing: content`; elsewhere, such as Firefox, a few lines of script set its
     height); the example text in the empty box shows the format; the ready line under it;
-  - right (280px, a divider on its left), **API key** and (i), the key field with a clear (×)
-    button inside it (shown only when there is a key), Mobile / Desktop, and **Run analysis**
-    filling the column (Cancel beside it during a run);
+  - right (280px, a divider on its left), **Devices** (Mobile / Desktop) and **Run analysis**
+    filling the column (Cancel beside it during a run). The key field (step 1 and Settings) has
+    a clear (×) button inside it, shown only when there is a key;
   - below 900px the columns stack.
   Help lives in the (i) popups, not on the page. A 4px progress line. The status line shows only
-  during a run, after Cancel, or for a message (no "Done."). Results: Mobile / Desktop on the
-  left and the actions on the right on one line; tiles 22px numbers; table rows 13px; the
-  single-list table shows the address only and a plain status (Scored, Failed: …, Not run).
+  during a run, after Cancel, or for a message (no "Done.", "Settings saved."). Results:
+  "Results" and the device switch or label on the left and Download on the right on one line;
+  tiles 22px numbers; table rows 13px; the single-list table shows the address (with ↗ to open
+  it) and the scores, or the reason across them.
   Body text 14px, small text 12px. Writing assistants (Grammarly) are switched off on the box.
 - **Form fields are plain HTML** styled like Experience Workspace's components (8px radius; pill
   buttons, accent `--s2-blue-900`). The nx2 components have no file upload or checkbox, and plain
@@ -265,8 +297,10 @@ blocks storage, it stays in the field only.
   `steps` (numbered), `callout` (a tinted box with checked points). Two popups:
   - **Adding pages**: pasting with two examples (Score pages, Compare live and EDS pages, two
     rows each), the CSV columns table, "Before you run"; footer action **Download sample CSV**;
-  - **Google PageSpeed Insights API key**: three steps to get a key and the quota, "Keep it
-    secure"; footer action **Get an API key**.
+  - **Google PageSpeed Insights API key** (the (i) by the key, labelled "About the API key"):
+    three steps to get a key and the quota, "Keep it secure"; footer action **Get an API key**.
+  The same builder makes **Settings** (gear icon; sections API key and Results table; footer
+  **Save**) and the error popup.
   Plain, professional wording; keep them short and in step with the code. Not used: Invoker Commands (`commandfor`), which need Safari 26.2 or a
   third-party polyfill.
 - **Inside Experience Workspace** (a frame) the page gets `html.in-frame` and a smaller top
@@ -310,11 +344,16 @@ blocks storage, it stays in the field only.
     an invalid line, a fully quoted CRLF file;
   - the popups: open as modal, focus inside, closed by Esc (focus back on the (i)), by a click
     outside and by Close; on a phone they fit and scroll;
+  - step 1 and Settings (`test/flow-test.js`): the key's messages, Save and Enter, a reload
+    keeps the key, Settings filled in, the vitals option adds the columns, a bad key refused,
+    Remove the key back to step 1; one device: a label and the loader; both: the switch; tiles
+    without the bar; SEO 43 rated green with its tooltip, and its Change rated (+8, not red);
+    no Status column; a failed row's reason and click;
   - results as they arrive (mocked pages at 0.3 s and 3 s): finished rows shown while the slow
-    one runs, in order; 4 shimmering tiles, `aria-busy`; Download disabled; the progress note;
-    each URL requested once per device, also `NOT_HTML` (no retries); after the run, the failed
-    pair red and the half-failed pair orange with their (i) popups (sections, facts, advice,
-    Open the page; focus back on the (i)); Cancel keeps the finished rows;
+    one runs, in order; the loader, no tiles; Download disabled; each URL requested once per
+    device, also `NOT_HTML` (no retries); after the run, the failed pair red with its reason
+    (popup: sections) and the half-failed pair orange (details: the error and advice on the EDS
+    tab, the scores on Live; focus back on the page name); Cancel keeps the finished rows;
   - a page's details (`test/details-test.js`): Google's answer is Lighthouse's own sample report
     (`core/test/results/sample_v2.json` of the Lighthouse repository, v13), served by the local
     preview from the git-excluded scratch folder `migration-work/lighthouse-fixtures/lhr-sample.json`
@@ -336,9 +375,11 @@ blocks storage, it stays in the field only.
   - 375px wide: no sideways scrolling.
 - **Real run:** with a real key on public made-up or own pages, both strategies; open the Excel
   report and check its sheets.
-- **Screenshots** (`screenshots/`, in the README): the mocked API, made-up sites, 1280px wide:
-  `1-form` (pairs pasted, a dummy key), `2-compare` (pairs results), `3-scores` (EDS-only
-  results), `4-help` (the Adding pages popup). Keep each under about 120 KB.
+- **Screenshots** (`screenshots/`, in the README; `test/shots.js` makes 0, 1, 2, 3 and 6): the
+  mocked API, made-up sites, 1280px wide: `0-setup` (step 1), `1-form` (pairs pasted),
+  `2-compare` (pairs results, both devices), `3-scores` (EDS-only results, Mobile), `4-help` (the
+  Adding pages popup), `5-details` (a page's details), `6-settings`. Keep each under about
+  120 KB.
 
 ## 9. Known limitations
 
@@ -359,8 +400,10 @@ status line resets when a run starts). Then the owner's decisions: the name stay
 Scores**; the aem-apps file layout (no `assets/` folder); ExcelJS kept for the report; the thin,
 compact screen; input from pasted text or a CSV file only, commas only, with a sample to
 download; help in (i) popups; input and key checks; no password field; each request sent once
-(no automatic retries, no Retry button); rows shown as they finish, failed rows with an (i)
-popup, tiles loading until the run ends.
+(no automatic retries, no Retry button); rows shown as they finish, tiles when the run ends; a
+page's details in a popup. Last round: the API key as step 1 and a Settings popup (key, Core Web
+Vitals columns); the device switch only when both ran; one loader; no Status column (the reason
+in the row, no (i)); SEO on aem.live rated without the noindex check.
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the

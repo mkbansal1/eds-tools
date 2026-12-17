@@ -32,17 +32,26 @@ async (page) => {
         interactive: { numericValue: 2000 },
         'max-potential-fid': { numericValue: 50 },
         'is-crawlable': { score: url.includes('aem.live') ? 0 : 1 },
+        'document-title': { score: 1 },
+        'meta-description': { score: live ? 0 : 1 },
+        'link-text': { score: 1 },
+        'crawlable-anchors': { score: 1 },
+        'image-alt': { score: live ? 0 : 1 },
       };
+      // Lighthouse's SEO weights: the noindex check weighs 4 of 9 here
+      const seoRefs = ['is-crawlable', 'document-title', 'meta-description', 'link-text', 'crawlable-anchors', 'image-alt']
+        .map((id) => ({ id, weight: id === 'is-crawlable' ? 4 : 1 }));
       const body = {
         lighthouseResult: {
           lighthouseVersion: '12.0.0',
           finalUrl: url,
+          finalDisplayedUrl: url,
           fetchTime: new Date().toISOString(),
           categories: {
             performance: { score: Math.min(1, perf - mob) },
             accessibility: { score: live ? 0.84 : 0.96 },
             'best-practices': { score: live ? 0.78 : 1 },
-            seo: { score: url.includes('aem.live') ? 0.69 : 0.92 },
+            seo: { score: url.includes('aem.live') ? 0.56 : 0.78, auditRefs: seoRefs },
           },
           audits,
         },
@@ -55,7 +64,14 @@ async (page) => {
   // written to a temporary folder; copy them into tools/apps/lighthouse/screenshots/
   const dir = '/tmp/playwright/lh-shots';
   await page.goto('http://localhost:3000/tools/apps/lighthouse/lighthouse.html');
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
   await page.evaluate(() => document.fonts.ready);
+  // step 1: the API key
+  const sb = await (await page.$('.lhx .setup')).boundingBox();
+  await page.screenshot({ path: `${dir}/0-setup.png`, clip: { x: 0, y: 0, width: 1280, height: Math.ceil(sb.y + sb.height + 32) } });
+  await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
+  await page.click('button:has-text("Save and continue")');
   const pairs = [
     'https://www.example.com/,https://main--mysite--myorg.aem.live/',
     'https://www.example.com/products,https://main--mysite--myorg.aem.live/products',
@@ -64,11 +80,12 @@ async (page) => {
     'https://www.example.com/contact,https://main--mysite--myorg.aem.live/contact',
   ].join('\n');
   await page.fill('#lh-paste', pairs);
-  await page.fill('#lh-key', 'AIzaXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX');
   await page.evaluate(() => document.activeElement.blur());
   const form = await page.$('.lhx .form');
   const fb = await form.boundingBox();
   await page.screenshot({ path: `${dir}/1-form.png`, clip: { x: 0, y: 0, width: 1280, height: Math.ceil(fb.y + fb.height + 32) } });
+  // both devices: the results have a Mobile / Desktop switch
+  await page.check('.check input[value=desktop]');
   await page.click('button:has-text("Run analysis")');
   await page.waitForFunction(() => document.querySelector('.output .tiles') && document.querySelector('.form progress').hidden, null, { timeout: 20000 });
   const clipOut = async () => {
@@ -76,9 +93,17 @@ async (page) => {
     return { x: 0, y: Math.max(0, b.y - 16), width: 1280, height: Math.ceil(b.height + 32) };
   };
   await page.screenshot({ path: `${dir}/2-compare.png`, clip: await clipOut(), fullPage: true });
+  // one device: a label instead of the switch
+  await page.uncheck('.check input[value=desktop]');
   await page.fill('#lh-paste', ['', 'products', 'about', 'blog', 'contact', 'news'].map((p) => `https://main--mysite--myorg.aem.live/${p}`).join('\n'));
   await page.click('button:has-text("Run analysis")');
   await page.waitForFunction(() => document.querySelector('.tile-label')?.textContent.startsWith('Avg') && document.querySelector('.form progress').hidden, null, { timeout: 20000 });
   await page.screenshot({ path: `${dir}/3-scores.png`, clip: await clipOut(), fullPage: true });
+  // Settings: the API key and the Core Web Vitals columns
+  await page.click('.settings-btn');
+  await page.waitForTimeout(300);
+  const db = await (await page.$('#lh-settings')).boundingBox();
+  await page.screenshot({ path: `${dir}/6-settings.png`, clip: { x: db.x - 16, y: db.y - 16, width: db.width + 32, height: db.height + 32 } });
+  await page.keyboard.press('Escape');
   return 'ok';
 }

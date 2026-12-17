@@ -33,6 +33,8 @@ const PSI_ENDPOINT = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed
 const CONCURRENCY = 2;
 const MIN_SPACING_MS = 250;
 const TIMEOUT_MS = 120000;
+// Adobe-hosted preview/live domains always send "X-Robots-Tag: noindex".
+const AEM_HOST = /^https?:\/\/[^/]+\.(aem|hlx)\.(page|live)(\/|$)/i;
 // Google got no normal web page back from the site.
 const DOC_ERROR = /NOT_HTML|FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST/;
 
@@ -87,6 +89,23 @@ const session = {
     }
   },
 };
+
+// The results table's settings, kept in this tab.
+const SETTINGS_STORE = 'lh-settings';
+function loadSettings() {
+  try {
+    return JSON.parse(sessionStorage.getItem(SETTINGS_STORE)) || {};
+  } catch (e) {
+    return {};
+  }
+}
+function storeSettings(value) {
+  try {
+    sessionStorage.setItem(SETTINGS_STORE, JSON.stringify(value));
+  } catch (e) {
+    // storage blocked: the settings last until the page is reloaded
+  }
+}
 
 const failure = (fields) => ({ status: 'failed', timestamp: new Date().toISOString(), ...fields });
 
@@ -276,6 +295,24 @@ function pageProblem(lh) {
   return null;
 }
 
+// On aem.page / aem.live the noindex header fails the is-crawlable check by design, which caps
+// SEO (often at 61). The SEO score the page would get without that check (Lighthouse's weighted
+// mean of the other SEO audits) rates its colour; the score shown stays Lighthouse's.
+function seoWithoutNoindex(lh) {
+  const url = lh.finalDisplayedUrl || lh.finalUrl || lh.requestedUrl || '';
+  const refs = lh.categories?.seo?.auditRefs;
+  if (!AEM_HOST.test(url) || !refs || lh.audits?.['is-crawlable']?.score !== 0) return null;
+  let sum = 0;
+  let weights = 0;
+  refs.forEach((r) => {
+    const a = lh.audits?.[r.id];
+    if (r.id === 'is-crawlable' || !r.weight || typeof a?.score !== 'number') return;
+    sum += a.score * r.weight;
+    weights += r.weight;
+  });
+  return weights ? Math.round((sum / weights) * 100) : null;
+}
+
 function parseResult(json) {
   const problem = pageProblem(json.lighthouseResult || {});
   if (problem) {
@@ -293,6 +330,7 @@ function parseResult(json) {
     metrics: {},
     displays: {},
     details: extractDetails(json),
+    seoRating: seoWithoutNoindex(json.lighthouseResult || {}),
     httpStatus: 200,
     timestamp: new Date().toISOString(),
     lighthouseVersion: lh.lighthouseVersion || '',
@@ -327,7 +365,7 @@ function parseResult(json) {
 
 // Errors that affect every page: the run stops and shows one message.
 const FATAL = {
-  key: ['The API key isn\'t valid', 'Check the key in the API key field, or create a new one.'],
+  key: ['The API key isn\'t valid', 'Check the key in Settings, or create a new one.'],
   referrer: ['The API key doesn\'t allow this website', 'The key has a website restriction that doesn\'t include this page. Add this site to the key\'s allowed websites in Google Cloud, or use another key.'],
   disabled: ['The PageSpeed Insights API isn\'t enabled', 'Enable the PageSpeed Insights API for the key\'s Google Cloud project, then run again.'],
   blocked: ['The API key can\'t call PageSpeed Insights', 'The key\'s API restrictions don\'t include the PageSpeed Insights API. Add it in Google Cloud, or use another key.'],
@@ -431,8 +469,32 @@ function renderRunError(container, fatal) {
   container.append(box);
 }
 
-function badge(value) {
-  return el('span', `lhx-badge ${scoreClass(value)}`, value ?? 'n/a');
+function badge(value, rating = value) {
+  const b = el('span', `lhx-badge ${scoreClass(rating)}`, value ?? 'n/a');
+  if (rating !== value && typeof rating === 'number') {
+    b.title = `${rating} without the aem.live noindex check (expected on aem.page / aem.live; not on the production address)`;
+  }
+  return b;
+}
+
+const RATED_TIP = 'Compared without the aem.live noindex check, which is expected on aem.page / aem.live and doesn\'t apply to the production address';
+
+// A score's rating: SEO on aem.page / aem.live is rated without the noindex check.
+const ratingOf = (rec, key) => (key === 'seo' && typeof rec?.seoRating === 'number'
+  ? rec.seoRating : rec?.scores?.[key]);
+
+// A failed page in a few words, for its row.
+const SHORT_STATUS = {
+  401: 'Sign-in required', 403: 'Access blocked', 404: 'Page not found', 410: 'Page removed',
+};
+function shortReason(rec) {
+  if (!rec) return 'Not run';
+  const code = rec.pageStatus;
+  if (code) return `${code} · ${SHORT_STATUS[code] || (code >= 500 ? 'Server error' : 'Error')}`;
+  if (rec.errorType === 'TIMEOUT') return 'Timed out';
+  if (rec.errorType === 'NETWORK') return 'Network error';
+  if (DOC_ERROR.test(`${rec.errorType} ${rec.error}`)) return 'No web page received';
+  return 'Couldn\'t be scored';
 }
 
 const SCORE_DEADBAND = 2;
@@ -484,6 +546,7 @@ function buildComparison(state, getResult) {
     const rows = state.pairs.map((p, i) => {
       const live = getResult(s, p.source);
       const eds = getResult(s, p.eds);
+      const ratings = SCORE_KEYS.map(([k]) => ({ live: ratingOf(live, k), eds: ratingOf(eds, k) }));
       return {
         row: i + 1,
         source: p.source,
@@ -491,6 +554,10 @@ function buildComparison(state, getResult) {
         status: pairStatus(live, eds),
         liveResult: live,
         edsResult: eds,
+        ratings,
+        // the change shown on screen: SEO compared without the aem.live noindex check
+        changes: ratings.map((r) => compareValues('score', r.live, r.eds)),
+        // Lighthouse's own scores, as in the Excel report
         scores: SCORE_KEYS.map(([k]) => compareValues(
           'score',
           live?.scores?.[k],
@@ -507,17 +574,23 @@ function buildComparison(state, getResult) {
     const stats = SCORE_KEYS.map(([, label], i) => {
       const liveAvg = avg1(rows.map((r) => r.scores[i].live));
       const edsAvg = avg1(rows.map((r) => r.scores[i].eds));
+      const liveRating = avg1(rows.map((r) => r.ratings[i].live));
+      const edsRating = avg1(rows.map((r) => r.ratings[i].eds));
       const counts = { better: 0, worse: 0, same: 0 };
       rows.forEach((r) => {
-        if (counts[r.scores[i].verdict] !== undefined) counts[r.scores[i].verdict] += 1;
+        if (counts[r.changes[i].verdict] !== undefined) counts[r.changes[i].verdict] += 1;
       });
-      const hasBoth = liveAvg && edsAvg !== null;
+      const change = (a, b) => (a && b !== null ? round(((b - a) / a) * 100, 1) : null);
       return {
         label,
         liveAvg,
         edsAvg,
+        edsRating,
         counts,
-        improvement: hasBoth ? round(((edsAvg - liveAvg) / liveAvg) * 100, 1) : null,
+        // Lighthouse's own scores (the Excel report), and as compared on screen
+        improvement: change(liveAvg, edsAvg),
+        ratedImprovement: change(liveRating, edsRating),
+        rated: liveRating !== liveAvg || edsRating !== edsAvg,
       };
     });
     strategies[s] = { rows, stats };
@@ -552,22 +625,27 @@ function buildComparison(state, getResult) {
 }
 
 function pairTile(stat) {
-  const tile = el('div', `tile ${scoreClass(stat.edsAvg)}`);
+  const tile = el('div', `tile ${scoreClass(stat.edsRating ?? stat.edsAvg)}`);
   const nums = el('span', 'tile-pair');
   nums.append(
     el('span', '', stat.liveAvg ?? 'n/a'),
     el('span', 'arrow', ' \u2192 '),
     el('span', '', stat.edsAvg ?? 'n/a'),
   );
-  const imp = stat.improvement;
+  const imp = stat.ratedImprovement;
   const verdict = imp === null ? 'na' : (imp > 0 && 'better') || (imp < 0 && 'worse') || 'same';
   const { better, worse, same } = stat.counts;
+  const chip = el('span', `chip ${verdict}`, imp === null ? 'n/a' : signed(imp, '%'));
   tile.append(
     el('span', 'tile-label', `${stat.label} (Live \u2192 EDS)`),
     nums,
-    el('span', `chip ${verdict}`, imp === null ? 'n/a' : signed(imp, '%')),
+    chip,
     el('span', 'tile-sub', `${better} better \u00b7 ${worse} worse \u00b7 ${same} same`),
   );
+  if (stat.rated) {
+    chip.title = RATED_TIP;
+    tile.append(el('span', 'tile-sub', 'Compared without the aem.live noindex check'));
+  }
   return tile;
 }
 
@@ -580,9 +658,8 @@ const pathOf = (url) => {
   }
 };
 
-// The page name as a button that opens the row's details (or plain text for a failed row).
+// The page name as a button that opens the row's details (or, for a failed row, its error).
 function pageName(text, opener, focusKey, cls = '') {
-  if (!opener) return el('strong', cls, text);
   const b = el('button', `row-open ${cls}`.trim(), text);
   b.type = 'button';
   b.dataset.focusKey = focusKey;
@@ -593,7 +670,6 @@ function pageName(text, opener, focusKey, cls = '') {
 
 // A click anywhere on a row (but on its links and buttons) does what its page name does.
 function rowClick(tr, opener) {
-  if (!opener) return;
   tr.classList.add('clickable');
   tr.addEventListener('click', (e) => {
     if (e.target.closest('a, button')) return;
@@ -621,7 +697,14 @@ function vitalCell(c, key) {
   return td;
 }
 
-function drawPairs(tableWrap, rows, rowErrorButton, rowOpener) {
+// A pair's failed page(s), in words, for its row.
+const pairReason = (r) => [['Live', r.liveResult], ['EDS', r.edsResult]]
+  .filter(([, rec]) => rec?.status !== 'ok')
+  .map(([who, rec]) => `${who}: ${shortReason(rec)}`)
+  .join(' · ');
+
+// opts: { opener(r), onError(r), vitals }
+function drawPairs(tableWrap, rows, opts) {
   const th = (text, rowSpan, colSpan, cls = '') => {
     const e = el('th', cls, text);
     if (rowSpan) e.rowSpan = rowSpan;
@@ -635,31 +718,39 @@ function drawPairs(tableWrap, rows, rowErrorButton, rowOpener) {
     top.append(th(name, 0, 3, 'group'));
     ['Live', 'EDS', 'Change'].forEach((c) => sub.append(th(c)));
   });
-  METRIC_KEYS.forEach(([, name]) => top.append(th(name, 2)));
-  top.append(th('Status', 2));
+  if (opts.vitals) METRIC_KEYS.forEach(([, name]) => top.append(th(name, 2)));
   const thead = el('thead');
   thead.append(top, sub);
+  const cells = SCORE_KEYS.length * 3 + (opts.vitals ? METRIC_KEYS.length : 0);
 
   const body = el('tbody');
   rows.forEach((r) => {
     const tr = el('tr', ROW_CLASS[r.status] || '');
-    // a pair with at least one scored page opens its details; a fully failed one, its error
-    const opener = r.status === 'Failed' ? null : rowOpener(r);
+    // a pair with a scored page opens its details; a fully failed one, its error
+    const opener = r.status === 'Failed' ? () => opts.onError(r) : opts.opener(r);
     const page = pageCell(r, opener);
-    if (r.status !== 'Success') page.prepend(rowErrorButton(r));
+    if (r.status === 'Partial') page.append(el('span', 'row-reason', pairReason(r)));
     tr.append(page);
-    rowClick(tr, opener || (() => page.querySelector('.row-error-btn')?.click()));
-    r.scores.forEach((c) => {
-      const live = el('td');
-      live.append(badge(c.live));
-      const eds = el('td');
-      eds.append(badge(c.eds));
-      const change = el('td');
-      change.append(el('span', `chip ${c.verdict}`, c.diff === null ? 'n/a' : signed(c.diff)));
-      tr.append(live, eds, change);
-    });
-    r.vitals.forEach((c, i) => tr.append(vitalCell(c, METRIC_KEYS[i][0])));
-    tr.append(el('td', `status-cell ${r.status.toLowerCase()}`, r.status));
+    rowClick(tr, opener);
+    if (r.status === 'Failed') {
+      const reason = el('td', 'reason-cell', `${pairReason(r)} — select the row for details`);
+      reason.colSpan = cells;
+      tr.append(reason);
+    } else {
+      r.scores.forEach((c, i) => {
+        const live = el('td');
+        live.append(badge(c.live, r.ratings[i].live));
+        const eds = el('td');
+        eds.append(badge(c.eds, r.ratings[i].eds));
+        const d = r.changes[i];
+        const chip = el('span', `chip ${d.verdict}`, d.diff === null ? 'n/a' : signed(d.diff));
+        if (d.live !== c.live || d.eds !== c.eds) chip.title = RATED_TIP;
+        const change = el('td');
+        change.append(chip);
+        tr.append(live, eds, change);
+      });
+      if (opts.vitals) r.vitals.forEach((c, i) => tr.append(vitalCell(c, METRIC_KEYS[i][0])));
+    }
     body.append(tr);
   });
   const table = el('table', 'cmp-table');
@@ -667,10 +758,7 @@ function drawPairs(tableWrap, rows, rowErrorButton, rowOpener) {
   tableWrap.append(table);
 }
 
-// Adobe-hosted preview/live domains always send "X-Robots-Tag: noindex".
-const AEM_HOST = /^https?:\/\/[^/]+\.(aem|hlx)\.(page|live)(\/|$)/i;
-
-function seoNote(state, getResult) {
+function seoNote(state, getResult, onScreen = false) {
   const urls = new Set();
   state.pairs.forEach((p) => [p.source, p.eds].filter(Boolean).forEach((u) => {
     const flagged = state.strategies.some((s) => {
@@ -681,10 +769,12 @@ function seoNote(state, getResult) {
   }));
   if (!urls.size) return '';
   const n = urls.size;
-  const fair = state.mode === 'pairs'
-    ? ' The live pages aren\'t affected, so in this comparison the EDS SEO scores are lower than they will be on the production address.'
-    : '';
-  return `Why is SEO lower? ${n} page${n === 1 ? ' is' : 's are'} on aem.page / aem.live, which ask Google not to list them, so Lighthouse lowers SEO (to about 69). That's expected, not a fault, and doesn't happen on the production address.${fair}`;
+  // on screen, colours and changes leave the check out; the Excel report has Lighthouse's scores
+  let after;
+  if (onScreen) after = ' Their SEO colours and changes here leave this check out: point at a score to see it without the check.';
+  else if (state.mode === 'pairs') after = ' The live pages aren\'t affected, so in this comparison the EDS SEO scores are lower than they will be on the production address.';
+  else after = '';
+  return `Why is SEO lower? ${n} page${n === 1 ? ' is' : 's are'} on aem.page / aem.live, which ask Google not to list them, so Lighthouse lowers SEO, often to between 60 and 70. That's expected, not a fault, and doesn't happen on the production address.${after}`;
 }
 
 async function downloadExcel(state) {
@@ -701,6 +791,7 @@ const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
 const ICONS = {
   pages: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M7 5h9M7 10h9M7 15h9"/><circle cx="3.5" cy="5" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="15" r="1" fill="currentColor" stroke="none"/></svg>',
   key: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="13.5" r="3.5"/><path d="M9 11l7.5-7.5M14 6l2 2M12 8l1.5 1.5"/></svg>',
+  settings: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>',
   alert: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 2.5 16.5h15z"/><path d="M10 8.5v3.5M10 14.5v.01"/></svg>',
 };
 
@@ -832,22 +923,25 @@ function summaryOf(entries, strategy) {
   return `PageSpeed Insights returned an error on ${DEVICE[strategy]} for ${which}.`;
 }
 
+// What is known about a page that failed.
+const errorFacts = (url, rec, strategy) => facts([
+  ['Address', link(url, url)],
+  ['Device', DEVICE[strategy]],
+  ['Error', rec.errorType || 'Unknown'],
+  ...(rec.pageStatus ? [['Page status', statusLabel(rec.pageStatus)]] : []),
+  ...(rec.httpStatus && !rec.pageStatus ? [['Google\'s HTTP status', String(rec.httpStatus)]] : []),
+  rec.pageStatus
+    ? ['What happened', rec.error]
+    : ['Google\'s message', el('code', '', rec.error || 'No message')],
+]);
+
 // entries: [{ label, url, rec }], the pages of a row that failed
 function showRowError(entries, strategy) {
   rowErrorDialog = rowErrorDialog || makeDialog('lh-row-error', 'error');
   const both = entries.length > 1;
   const body = entries.map(({ label, url, rec }) => section(
     label,
-    facts([
-      ['Address', link(url, url)],
-      ['Device', DEVICE[strategy]],
-      ['Error', rec.errorType || 'Unknown'],
-      ...(rec.pageStatus ? [['Page status', statusLabel(rec.pageStatus)]] : []),
-      ...(rec.httpStatus && !rec.pageStatus ? [['Google\'s HTTP status', String(rec.httpStatus)]] : []),
-      rec.pageStatus
-        ? ['What happened', rec.error]
-        : ['Google\'s message', el('code', '', rec.error || 'No message')],
-    ]),
+    errorFacts(url, rec, strategy),
   ));
   body.push(callout('What to do', [...new Set(entries.map((e) => errorAdvice(e.rec)))]));
   const open = link('Open the page', entries[0].url);
@@ -863,28 +957,19 @@ function showRowError(entries, strategy) {
   rowErrorDialog.dialog.showModal();
 }
 
-// The (i) at the start of a failed row.
-function errorButton(entries, strategy, focusKey) {
-  const btn = el('button', 'row-error-btn', 'i');
-  btn.type = 'button';
-  btn.dataset.focusKey = focusKey;
-  btn.setAttribute('aria-label', 'Why this row failed');
-  btn.setAttribute('aria-haspopup', 'dialog');
-  btn.addEventListener('click', () => showRowError(entries, strategy));
-  return btn;
-}
-
 /* ---------- the results: rows as they finish, the tiles when the run ends ---------- */
 
-// A tile while the run is going: its label, and a shimmer where the numbers will be.
-function loadingTile(label) {
-  const tile = el('div', 'tile loading');
-  const value = el('span', 'skeleton skeleton-value');
-  const sub = el('span', 'skeleton skeleton-sub');
-  value.setAttribute('aria-hidden', 'true');
-  sub.setAttribute('aria-hidden', 'true');
-  tile.append(el('span', 'tile-label', label), value, sub);
-  return tile;
+const DEVICE_ICON = {
+  mobile: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="1.5"/><path d="M7 12.5h2" stroke-linecap="round"/></svg>',
+  desktop: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.2"/><path d="M5.5 14h5M8 11v3" stroke-linecap="round"/></svg>',
+};
+
+function deviceLabel(s, tag = 'span', cls = 'device') {
+  const e = el(tag, cls);
+  const icon = el('span', 'device-icon');
+  icon.innerHTML = DEVICE_ICON[s];
+  e.append(icon, DEVICE[s]);
+  return e;
 }
 
 function listTiles(tiles, state, active) {
@@ -892,57 +977,65 @@ function listTiles(tiles, state, active) {
   const ok = state.pairs
     .map((p) => state.results[resultKey(active, p.eds || p.source)])
     .filter((r) => r?.status === 'ok');
+  const mean = (vals) => (vals.length
+    ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null);
   SCORE_KEYS.forEach(([k, n]) => {
-    const vals = ok.map((r) => r.scores[k]).filter((v) => typeof v === 'number');
-    const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
-    const tile = el('div', `tile ${scoreClass(avg)}`);
-    tile.append(el('span', 'tile-value', avg ?? 'n/a'), el('span', 'tile-label', `Avg ${primary} ${n}`));
+    const avg = mean(ok.map((r) => r.scores[k]).filter((v) => typeof v === 'number'));
+    const rating = mean(ok.map((r) => ratingOf(r, k)).filter((v) => typeof v === 'number'));
+    const tile = el('div', `tile ${scoreClass(rating)}`);
+    const value = el('span', 'tile-value', avg ?? 'n/a');
+    if (rating !== avg && rating !== null) {
+      value.title = `${rating} without the aem.live noindex check (expected on aem.page / aem.live; not on the production address)`;
+    }
+    tile.append(value, el('span', 'tile-label', `Avg ${primary} ${n}`));
     tiles.append(tile);
   });
 }
 
-function drawList(tableWrap, state, active, rows) {
+// opts: { opener(row), onError(row), vitals }
+function drawList(tableWrap, state, active, rows, opts) {
   const table = el('table');
   const thead = el('thead');
   const head = el('tr');
-  ['Page', ...SCORE_KEYS.map(([, n]) => n), ...METRIC_KEYS.map(([, n]) => n), 'Status']
+  const metrics = opts.vitals ? METRIC_KEYS : [];
+  ['Page', ...SCORE_KEYS.map(([, n]) => n), ...metrics.map(([, n]) => n)]
     .forEach((c) => head.append(el('th', '', c)));
   thead.append(head);
   const body = el('tbody');
-  rows.forEach(({ p, i }) => {
-    const url = p.eds || p.source;
+  rows.forEach((row) => {
+    const url = row.p.eds || row.p.source;
     const res = state.results[resultKey(active, url)];
     const failed = res.status === 'failed';
     const tr = el('tr', failed ? 'row-failed' : '');
     const td = el('td', 'page-cell');
-    const errBtn = failed ? errorButton([{ label: 'Page', url, rec: res }], active, `err-${i}`) : null;
-    const opener = failed ? null : () => openDetails({
-      title: pathOf(url),
-      device: active,
-      deviceLabel: DEVICE[active],
-      pages: [{ label: state.mode === 'source' ? 'Live page' : 'EDS page', url, rec: res }],
-    });
-    if (errBtn) td.append(errBtn);
+    // a scored page opens its details; a failed one, its error
+    const opener = failed ? () => opts.onError(row) : () => opts.opener(row);
     const open = link('↗', url);
     open.className = 'open-link';
     open.setAttribute('aria-label', `Open ${url} in a new tab`);
-    td.append(pageName(url, opener, `open-${i}`, 'url'), open);
+    td.append(pageName(url, opener, `open-${row.i}`, 'url'), open);
     tr.append(td);
-    rowClick(tr, opener || (() => errBtn.click()));
-    SCORE_KEYS.forEach(([k]) => {
-      const c = el('td');
-      c.append(badge(res.scores?.[k]));
-      tr.append(c);
-    });
-    METRIC_KEYS.forEach(([k]) => tr.append(el('td', '', res.metrics?.[k] ?? '')));
-    tr.append(el('td', `status-cell ${failed ? 'failed' : 'ok'}`, failed ? 'Failed' : 'Scored'));
+    rowClick(tr, opener);
+    if (failed) {
+      // the reason in place of the scores; the row opens the details of the error
+      const reason = el('td', 'reason-cell', `${shortReason(res)} — select the row for details`);
+      reason.colSpan = SCORE_KEYS.length + metrics.length;
+      tr.append(reason);
+    } else {
+      SCORE_KEYS.forEach(([k]) => {
+        const c = el('td');
+        c.append(badge(res.scores?.[k], ratingOf(res, k)));
+        tr.append(c);
+      });
+      metrics.forEach(([k]) => tr.append(el('td', '', res.metrics?.[k] ?? '')));
+    }
     body.append(tr);
   });
   table.append(thead, body);
   tableWrap.append(table);
 }
 
-// phase: 'running' (rows so far, tiles loading), 'done' or 'cancelled'
+// phase: 'running' (rows so far, one loader for the summary), 'done' or 'cancelled'
 function renderResults(container, state, phase) {
   // keep the table's sideways scroll and the focused control across updates
   const prevScroll = container.querySelector('.table-wrap')?.scrollLeft || 0;
@@ -953,19 +1046,30 @@ function renderResults(container, state, phase) {
   const active = state.active || state.strategies[0];
   const get = (s, u) => state.results[resultKey(s, u)];
   const pairs = state.mode === 'pairs';
+  const vitals = Boolean(state.settings?.vitals);
 
-  const tabs = el('div', 'tabs');
-  state.strategies.forEach((s) => {
-    const btn = el('button', 'tab small', DEVICE[s]);
-    btn.type = 'button';
-    btn.dataset.focusKey = `tab-${s}`;
-    btn.setAttribute('aria-pressed', s === active);
-    btn.addEventListener('click', () => {
-      state.active = s;
-      renderResults(container, state, phase);
+  // the device: a switch when both were run, a label when only one
+  let devices;
+  if (state.strategies.length > 1) {
+    devices = el('div', 'devices');
+    devices.setAttribute('role', 'group');
+    devices.setAttribute('aria-label', 'Device');
+    state.strategies.forEach((s) => {
+      const btn = deviceLabel(s, 'button', 'device-tab');
+      btn.type = 'button';
+      btn.dataset.focusKey = `tab-${s}`;
+      btn.setAttribute('aria-pressed', String(s === active));
+      btn.addEventListener('click', () => {
+        state.active = s;
+        renderResults(container, state, phase);
+      });
+      devices.append(btn);
     });
-    tabs.append(btn);
-  });
+  } else {
+    devices = deviceLabel(active, 'span', 'device-only');
+  }
+  const heading = el('div', 'results-head');
+  heading.append(el('h2', 'results-title', 'Results'), devices);
 
   const actions = el('div', 'actions');
   const dlError = el('p', 'error');
@@ -992,7 +1096,7 @@ function renderResults(container, state, phase) {
   });
   actions.append(dl);
   const toolbar = el('div', 'toolbar');
-  toolbar.append(tabs, actions);
+  toolbar.append(heading, actions);
   container.append(toolbar, dlError);
 
   // the rows of this device that are finished (Cancel leaves some without a result),
@@ -1003,40 +1107,38 @@ function renderResults(container, state, phase) {
     .filter(({ p }) => (pairs
       ? Boolean(get(active, p.source) && get(active, p.eds))
       : Boolean(get(active, p.eds || p.source))));
-
-  const tiles = el('div', 'tiles');
-  if (running) {
-    tiles.setAttribute('aria-busy', 'true');
-    const labels = pairs
-      ? SCORE_KEYS.map(([, n]) => `${n} (Live → EDS)`)
-      : SCORE_KEYS.map(([, n]) => `Avg ${state.mode === 'source' ? 'Live' : 'EDS'} ${n}`);
-    tiles.append(...labels.map(loadingTile), el('span', 'visually-hidden', 'The averages appear when the run ends.'));
-  } else if (pairs) {
-    comparison.strategies[active].stats.forEach((st) => tiles.append(pairTile(st)));
-  } else {
-    listTiles(tiles, state, active);
-  }
-  container.append(tiles);
-
   const unit = pairs ? 'page pairs' : 'pages';
+
+  if (running) {
+    // one loader for the summary; the tiles appear when the run ends
+    const loader = el('div', 'summary-loader');
+    loader.setAttribute('role', 'status');
+    loader.append(
+      el('span', 'spinner'),
+      el('strong', 'loader-title', `Scoring ${state.pairs.length} ${unit}… ${done.length} finished`),
+      el('span', '', 'The averages appear when the run ends; each row shows as soon as it\'s ready.'),
+    );
+    container.append(loader);
+  } else {
+    const tiles = el('div', 'tiles');
+    if (pairs) comparison.strategies[active].stats.forEach((st) => tiles.append(pairTile(st)));
+    else listTiles(tiles, state, active);
+    container.append(tiles);
+  }
+
   const failedRows = done.filter(({ p, i }) => (pairs
     ? comparison.strategies[active].rows[i].status !== 'Success'
     : get(active, p.eds || p.source).status === 'failed')).length;
   let note = '';
-  if (running) note = `${done.length} of ${state.pairs.length} ${unit} finished on ${DEVICE[active]}. The others appear as they finish.`;
-  else if (phase === 'cancelled') note = `Cancelled: ${done.length} of ${state.pairs.length} ${unit} finished.`;
-  if (!running && failedRows) note += `${note ? ' ' : ''}${failedRows} row${failedRows === 1 ? '' : 's'} failed: select the (i) at the start of the row for the reason.`;
-  if (note) {
-    const p = el('p', `run-note${running ? ' running' : ''}`, note);
-    p.setAttribute('aria-live', 'polite');
-    container.append(p);
-  }
+  if (phase === 'cancelled') note = `Cancelled: ${done.length} of ${state.pairs.length} ${unit} finished.`;
+  if (!running && failedRows) note += `${note ? ' ' : ''}${failedRows} row${failedRows === 1 ? '' : 's'} couldn't be fully scored: select a row for the reason.`;
+  if (note) container.append(el('p', 'run-note', note));
   if (!running) {
-    const seo = seoNote(state, get);
+    const seo = seoNote(state, get, true);
     if (seo) container.append(el('p', 'seo-note', seo));
   }
   if (pairs && done.length) {
-    container.append(el('p', 'legend', 'Change = EDS minus Live. Green: EDS is better. Red: EDS is worse. Grey: within noise (2 points for scores, 5% for timings). Timings show Live → EDS.'));
+    container.append(el('p', 'legend', `Change = EDS minus Live. Green: EDS is better. Red: EDS is worse. Grey: within noise (2 points${vitals ? ' for scores, 5% for timings' : ''}).${vitals ? ' Timings show Live → EDS.' : ''}`));
   }
 
   const tableWrap = el('div', 'table-wrap');
@@ -1046,24 +1148,47 @@ function renderResults(container, state, phase) {
       : 'No results.'));
   } else if (pairs) {
     const rows = done.map(({ i }) => comparison.strategies[active].rows[i]);
-    const rowOpener = (r) => () => openDetails({
-      title: pathOf(r.eds),
-      device: active,
-      deviceLabel: DEVICE[active],
-      pages: [
-        { label: 'EDS page', url: r.eds, rec: r.edsResult },
-        { label: 'Live page', url: r.source, rec: r.liveResult },
-      ],
+    drawPairs(tableWrap, rows, {
+      vitals,
+      opener: (r) => () => openDetails({
+        title: pathOf(r.eds),
+        device: active,
+        deviceLabel: DEVICE[active],
+        pages: [
+          { label: 'EDS page', url: r.eds, rec: r.edsResult },
+          { label: 'Live page', url: r.source, rec: r.liveResult },
+        ],
+        // a page of the pair that failed: the same facts and advice as the error popup
+        failed: ({ url, rec }) => [
+          errorFacts(url, rec, active),
+          callout('What to do', [errorAdvice(rec)]),
+        ],
+      }),
+      onError: (r) => showRowError(
+        [['Live page', r.source, r.liveResult], ['EDS page', r.eds, r.edsResult]]
+          .filter(([, , rec]) => rec.status !== 'ok')
+          .map(([label, url, rec]) => ({ label, url, rec })),
+        active,
+      ),
     });
-    drawPairs(tableWrap, rows, (r) => errorButton(
-      [['Live page', r.source, r.liveResult], ['EDS page', r.eds, r.edsResult]]
-        .filter(([, , rec]) => rec.status !== 'ok')
-        .map(([label, url, rec]) => ({ label, url, rec })),
-      active,
-      `err-${r.row}`,
-    ), rowOpener);
   } else {
-    drawList(tableWrap, state, active, done);
+    const label = state.mode === 'source' ? 'Live page' : 'EDS page';
+    drawList(tableWrap, state, active, done, {
+      vitals,
+      opener: ({ p }) => {
+        const url = p.eds || p.source;
+        openDetails({
+          title: pathOf(url),
+          device: active,
+          deviceLabel: DEVICE[active],
+          pages: [{ label, url, rec: get(active, url) }],
+        });
+      },
+      onError: ({ p }) => {
+        const url = p.eds || p.source;
+        showRowError([{ label: 'Page', url, rec: get(active, url) }], active);
+      },
+    });
   }
   container.append(tableWrap);
   tableWrap.scrollLeft = prevScroll;
@@ -1244,15 +1369,14 @@ function init(block) {
   issues.hidden = true;
   pages.append(pagesHead, paste, info, issues);
 
-  // Right: the key, the devices and Run
-  const settings = el('div', 'settings');
-  const keyHead = el('div', 'field-head');
-  const keyLabel = el('label', '', 'API key');
-  keyLabel.htmlFor = 'lh-key';
+  // The API key: the setup step asks for it first; Settings changes or removes it. Kept only in
+  // this tab (sessionStorage).
+  let apiKey = checkApiKey(session.get()) ? '' : session.get();
+  const keyHelp = makeDialog('lh-key-help');
   const keyLink = link('Get an API key', KEY_URL);
   keyLink.className = 'lhx-btn primary';
   keyLink.append(el('span', 'visually-hidden', ' (opens in a new tab)'));
-  const keyHelp = helpDialog('lh-key-help', {
+  keyHelp.fill({
     title: 'Google PageSpeed Insights API key',
     summary: 'Scores come from Google PageSpeed Insights, using your own free API key.',
     icon: 'key',
@@ -1269,42 +1393,95 @@ function init(block) {
       callout('Keep it secure', [
         'The key is kept only in this browser tab for the current session, and is sent only to Google.',
         'Requests are made from your browser, so the key is visible in its developer tools. Restrict it to the PageSpeed Insights API and, where possible, to the website that hosts this tool.',
-        'Select × in the key field to remove the key from this tab.',
+        'Change or remove it at any time in Settings.',
       ]),
     ],
     action: keyLink,
   });
-  keyHead.append(keyLabel, keyHelp);
-
-  const keyInput = el('div', 'key-input');
-  const key = el('input');
-  // A text field shown as dots where the browser can mask one: with no password field on the
-  // page, password managers don't attach to the form (their menus take over Enter and the arrow
-  // keys in the Pages box). Elsewhere it stays a password field.
-  key.type = CSS.supports('-webkit-text-security', 'disc') ? 'text' : 'password';
-  key.className = 'masked';
-  key.id = 'lh-key';
-  key.autocomplete = 'off';
-  key.spellcheck = false;
-  key.setAttribute('autocapitalize', 'off');
-  ignoreAutofill(key);
-  // as in a password field, the key can be pasted in but not copied out
-  ['copy', 'cut'].forEach((ev) => key.addEventListener(ev, (e) => e.preventDefault()));
-  key.placeholder = 'Paste your API key';
-  key.value = session.get();
-  const clearKey = el('button', 'key-clear', '×');
-  clearKey.type = 'button';
-  clearKey.title = 'Clear the API key';
-  clearKey.setAttribute('aria-label', 'Clear the API key');
-  const syncClear = () => {
-    clearKey.hidden = !key.value;
+  const keyHelpButton = () => {
+    const b = el('button', 'info-btn', 'i');
+    b.type = 'button';
+    b.setAttribute('aria-label', 'About the API key');
+    b.setAttribute('aria-haspopup', 'dialog');
+    b.addEventListener('click', () => keyHelp.dialog.showModal());
+    return b;
   };
-  syncClear();
-  keyInput.append(key, clearKey);
-  const keyMsg = el('p', 'field-msg');
-  keyMsg.id = 'lh-key-msg';
-  keyMsg.setAttribute('aria-live', 'polite');
-  key.setAttribute('aria-describedby', 'lh-key-msg');
+
+  // A key field: the key shown as dots, × to clear it, and what's wrong with it under it.
+  const keyField = (id) => {
+    const wrap = el('div', 'key-field');
+    const head = el('div', 'field-head');
+    const label = el('label', '', 'Google PageSpeed Insights API key');
+    label.htmlFor = id;
+    head.append(label, keyHelpButton());
+    const box = el('div', 'key-input');
+    const input = el('input');
+    // A text field shown as dots where the browser can mask one: with no password field on the
+    // page, password managers don't attach to the form (their menus take over Enter and the
+    // arrow keys in the Pages box). Elsewhere it stays a password field.
+    input.type = CSS.supports('-webkit-text-security', 'disc') ? 'text' : 'password';
+    input.className = 'masked';
+    input.id = id;
+    input.spellcheck = false;
+    input.setAttribute('autocapitalize', 'off');
+    input.placeholder = 'Paste your API key';
+    ignoreAutofill(input);
+    // as in a password field, the key can be pasted in but not copied out
+    ['copy', 'cut'].forEach((ev) => input.addEventListener(ev, (e) => e.preventDefault()));
+    const clear = el('button', 'key-clear', '×');
+    clear.type = 'button';
+    clear.title = 'Clear the API key';
+    clear.setAttribute('aria-label', 'Clear the API key');
+    const msg = el('p', 'field-msg');
+    msg.id = `${id}-msg`;
+    msg.setAttribute('aria-live', 'polite');
+    input.setAttribute('aria-describedby', msg.id);
+    const value = () => input.value.trim();
+    const sync = (always = false) => {
+      clear.hidden = !input.value;
+      const problem = value() || always ? checkApiKey(value()) : '';
+      msg.textContent = problem;
+      input.setAttribute('aria-invalid', String(Boolean(problem)));
+      return problem;
+    };
+    input.addEventListener('input', () => sync());
+    clear.addEventListener('click', () => {
+      input.value = '';
+      sync();
+      input.focus();
+    });
+    box.append(input, clear);
+    wrap.append(head, box, msg);
+    sync();
+    return {
+      wrap, input, value, sync,
+    };
+  };
+
+  // Step 1: set up the key
+  const setup = el('section', 'setup');
+  setup.setAttribute('aria-labelledby', 'lh-setup-title');
+  const setupTitle = el('h2', '', 'Set up your API key');
+  setupTitle.id = 'lh-setup-title';
+  const setupKey = keyField('lh-key');
+  const saveKey = el('button', 'primary', 'Save and continue');
+  saveKey.type = 'button';
+  const getKey = link('Get an API key', KEY_URL);
+  getKey.className = 'sample-link';
+  const setupActions = el('div', 'setup-actions');
+  setupActions.append(saveKey, getKey);
+  setup.append(
+    el('p', 'step', 'Step 1 of 2'),
+    setupTitle,
+    para('Lighthouse Scores runs Google PageSpeed Insights with your own free API key. The key is kept only in this browser tab and sent only to Google.'),
+    setupKey.wrap,
+    setupActions,
+  );
+
+  // Step 2 (right column): the devices and Run
+  const settings = el('div', 'settings');
+  const devicesHead = el('div', 'field-head');
+  devicesHead.append(el('span', 'field-label', 'Devices'));
 
   const strat = el('fieldset');
   strat.append(el('legend', 'visually-hidden', 'Devices'));
@@ -1328,7 +1505,7 @@ function init(block) {
   const runRow = el('div', 'run-row');
   runRow.append(start, cancel);
   const runHint = el('p', 'run-hint');
-  settings.append(keyHead, keyInput, keyMsg, strat, runRow, runHint);
+  settings.append(devicesHead, strat, runRow, runHint);
 
   const progress = el('progress');
   progress.hidden = true;
@@ -1336,26 +1513,81 @@ function init(block) {
   status.setAttribute('aria-live', 'polite');
   const output = el('div', 'output');
 
-  // the key's problem, shown once something is typed
-  const keyProblem = () => checkApiKey(key.value.trim());
-  const showKeyCheck = () => {
-    const problem = key.value.trim() ? keyProblem() : '';
-    keyMsg.textContent = problem;
-    key.setAttribute('aria-invalid', String(Boolean(problem)));
-  };
-  showKeyCheck();
-  clearKey.addEventListener('click', () => {
-    key.value = '';
-    session.clear();
-    syncClear();
-    showKeyCheck();
-    status.textContent = 'Key removed from this tab.';
-    key.focus();
-    key.dispatchEvent(new Event('input'));
-  });
-
   form.append(pages, settings, progress, status);
-  block.append(form, output);
+  const main = el('div', 'main');
+  main.append(form, output);
+  block.append(setup, main);
+
+  // Settings: the API key, and the results table's columns
+  state.settings = loadSettings();
+  let phase = null;
+  const settingsDialog = makeDialog('lh-settings');
+  const settingsKey = keyField('lh-settings-key');
+  const removeKey = el('button', 'lhx-btn', 'Remove the key');
+  removeKey.type = 'button';
+  const vitalsBox = el('input');
+  vitalsBox.type = 'checkbox';
+  vitalsBox.className = 'lhx-check-box';
+  vitalsBox.id = 'lh-settings-vitals';
+  const vitalsLabel = el('label', 'lhx-check');
+  vitalsLabel.htmlFor = vitalsBox.id;
+  vitalsLabel.append(vitalsBox, el('span', '', 'Show the Core Web Vitals (LCP, CLS, TBT, FCP, Speed Index) in the results table'));
+  const saveSettings = el('button', 'lhx-btn primary', 'Save');
+  saveSettings.type = 'button';
+  settingsDialog.fill({
+    title: 'Settings',
+    summary: 'Your API key, and what the results table shows.',
+    icon: 'settings',
+    body: [
+      section('API key', settingsKey.wrap, para('Kept only in this browser tab, and sent only to Google.'), removeKey),
+      section('Results table', vitalsLabel, para('The page details always show them: select a row.')),
+    ],
+    action: saveSettings,
+  });
+  const settingsBtn = el('button', 'settings-btn');
+  settingsBtn.type = 'button';
+  settingsBtn.setAttribute('aria-haspopup', 'dialog');
+  const gear = el('span', 'device-icon');
+  gear.innerHTML = ICONS.settings;
+  settingsBtn.append(gear, 'Settings');
+  document.querySelector('.app-head')?.append(settingsBtn);
+
+  const showStep = () => {
+    const ready = Boolean(apiKey);
+    setup.hidden = ready;
+    main.hidden = !ready;
+    settingsBtn.hidden = !ready;
+  };
+  const openSettings = () => {
+    settingsKey.input.value = apiKey;
+    settingsKey.sync();
+    vitalsBox.checked = Boolean(state.settings.vitals);
+    settingsDialog.dialog.showModal();
+  };
+  settingsBtn.addEventListener('click', openSettings);
+  saveSettings.addEventListener('click', () => {
+    if (settingsKey.sync(true)) {
+      settingsKey.input.focus();
+      return;
+    }
+    apiKey = settingsKey.value();
+    session.set(apiKey);
+    state.settings = { ...state.settings, vitals: vitalsBox.checked };
+    storeSettings(state.settings);
+    settingsDialog.dialog.close();
+    status.textContent = 'Settings saved.';
+    if (phase && state.jobs.length) renderResults(output, state, phase);
+  });
+  removeKey.addEventListener('click', () => {
+    controller?.abort();
+    apiKey = '';
+    session.clear();
+    settingsDialog.dialog.close();
+    setupKey.input.value = '';
+    setupKey.sync();
+    showStep();
+    setupKey.input.focus();
+  });
 
   // The list in the form; it becomes the run's list (state) only when a run starts, so editing
   // the form during or after a run never mixes two lists.
@@ -1364,7 +1596,7 @@ function init(block) {
   // what Run analysis waits for ('' when it can run)
   const blocker = () => {
     if (!input.pairs.length) return 'Add at least one valid page.';
-    if (keyProblem()) return 'Enter a valid API key.';
+    if (!apiKey) return 'Set up your API key first.';
     if (!boxes.some((b) => b.checked)) return 'Select Mobile, Desktop or both.';
     return '';
   };
@@ -1373,15 +1605,26 @@ function init(block) {
     start.disabled = !canStart();
     runHint.textContent = running ? '' : blocker();
   };
-  key.addEventListener('input', () => {
-    syncClear();
-    showKeyCheck();
-    updateRun();
-  });
   boxes.forEach((b) => b.addEventListener('change', updateRun));
 
+  const saveSetup = () => {
+    if (setupKey.sync(true)) {
+      setupKey.input.focus();
+      return;
+    }
+    apiKey = setupKey.value();
+    session.set(apiKey);
+    showStep();
+    updateRun();
+    paste.focus();
+  };
+  saveKey.addEventListener('click', saveSetup);
+  setupKey.input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') saveSetup();
+  });
+
   // Runs the list: each row shows as soon as its pages are done; the tiles when the run ends.
-  const execute = async (apiKey) => {
+  const execute = async (runKey) => {
     const { jobs } = state;
     running = true;
     controller = new AbortController();
@@ -1392,13 +1635,14 @@ function init(block) {
     progress.value = 0;
     status.textContent = `Running ${jobs.length} request${jobs.length === 1 ? '' : 's'}…`;
     state.results = {};
-    renderResults(output, state, 'running');
+    phase = 'running';
+    renderResults(output, state, phase);
 
-    const { fatal } = await runAll(jobs, apiKey, controller, state.results, () => {
+    const { fatal } = await runAll(jobs, runKey, controller, state.results, () => {
       const n = Object.keys(state.results).length;
       progress.value = n;
       status.textContent = `Completed ${n} of ${jobs.length} requests`;
-      renderResults(output, state, 'running');
+      renderResults(output, state, phase);
     });
 
     running = false;
@@ -1407,10 +1651,12 @@ function init(block) {
     updateRun();
     status.textContent = '';
     if (fatal) {
+      phase = null;
       renderRunError(output, fatal);
       return;
     }
-    renderResults(output, state, controller.signal.aborted ? 'cancelled' : 'done');
+    phase = controller.signal.aborted ? 'cancelled' : 'done';
+    renderResults(output, state, phase);
   };
 
   const show = (parsed, name) => {
@@ -1458,9 +1704,7 @@ function init(block) {
 
   start.addEventListener('click', async () => {
     if (!canStart()) return;
-    const apiKey = key.value.trim();
     const strategies = boxes.filter((b) => b.checked).map((b) => b.value);
-    session.set(apiKey);
 
     const urls = [...new Set(input.pairs.flatMap((p) => [p.source, p.eds]).filter(Boolean))];
     Object.assign(state, {
@@ -1476,6 +1720,7 @@ function init(block) {
   });
 
   cancel.addEventListener('click', () => controller?.abort());
+  showStep();
   updateRun();
 }
 

@@ -61,12 +61,16 @@ async (page) => {
     };
   });
   await page.goto('http://localhost:3000/tools/apps/lighthouse/lighthouse.html');
+  // step 1: the API key (kept for the tab, so it may already be set)
+  if (await page.isVisible('#lh-key')) {
+    await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
+    await page.click('button:has-text("Save and continue")');
+  }
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const out = {};
   out.defaultDevices = await page.evaluate(() => [...document.querySelectorAll('.check input')].map((c) => `${c.value}:${c.checked}`));
-  await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
   const panel = () => page.evaluate(() => {
     const d = document.querySelector('#lh-details');
     if (!d) return null;

@@ -408,22 +408,65 @@ a { color: var(--s2-blue-900); }
 
 .lhx .actions { flex-wrap: wrap; }
 
-/* Mobile / Desktop: a segmented control */
-.lhx .tabs {
+/* Results, and the device: a switch with icons when both were run, a label when one */
+.lhx .results-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.lhx .results-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 24px;
+}
+
+.lhx .devices {
   display: inline-flex;
   gap: 2px;
-  padding: 2px;
-  border-radius: 14px;
+  padding: 3px;
+  border-radius: 18px;
   background: var(--s2-gray-100);
 }
 
-.lhx .tabs .tab { background: transparent; }
+.lhx .device,
+.lhx .device-tab,
+.lhx .device-only {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
 
-.lhx .tabs .tab[aria-pressed="true"],
-.lhx .tabs .tab[aria-pressed="true"]:hover {
+.lhx .devices .device-tab {
+  min-height: 30px;
+  padding: 4px 14px;
+  border-radius: 15px;
+  background: transparent;
+  color: var(--s2-gray-700);
+  font-size: 13px;
+}
+
+.lhx .devices .device-tab[aria-pressed="true"],
+.lhx .devices .device-tab[aria-pressed="true"]:hover {
   background: var(--s2-gray-25);
   color: var(--s2-gray-1000);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
+}
+
+.lhx .device-only {
+  padding: 3px 12px;
+  border-radius: 14px;
+  background: var(--s2-gray-100);
+  color: var(--s2-gray-800);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.device-icon {
+  display: inline-grid;
+  place-items: center;
 }
 
 .lhx .tiles {
@@ -436,16 +479,11 @@ a { color: var(--s2-blue-900); }
   display: grid;
   gap: 2px;
   justify-items: start;
-  padding: 8px 12px;
+  padding: 10px 14px;
   border: 1px solid var(--s2-gray-200);
-  border-top: 3px solid var(--s2-gray-400);
   border-radius: 10px;
   background: var(--s2-gray-25);
 }
-
-.lhx .tile.good { border-top-color: var(--good); }
-.lhx .tile.average { border-top-color: var(--warn); }
-.lhx .tile.poor { border-top-color: var(--bad); }
 
 .lhx .tile-value,
 .lhx .tile-pair {
@@ -954,32 +992,39 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   line-height: 16px;
 }
 
-/* while the run is going: the tiles' numbers shimmer until the run ends */
-.lhx .tile.loading { border-top-color: var(--s2-gray-300); }
-
-.lhx .skeleton {
-  display: block;
-  height: 12px;
-  border-radius: 6px;
-  background: linear-gradient(90deg, var(--s2-gray-100) 0%, var(--s2-gray-200) 50%, var(--s2-gray-100) 100%) 0 0 / 200% 100%;
-  animation: lhx-shimmer 1.4s ease-in-out infinite;
+/* while the run is going: one loader in place of the tiles */
+.lhx .summary-loader {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: center;
+  padding: 14px 16px;
+  border: 1px solid var(--s2-gray-200);
+  border-radius: 10px;
+  background: var(--s2-gray-25);
 }
 
-.lhx .skeleton-value {
-  width: 96px;
+.lhx .loader-title {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.lhx .summary-loader span:last-child {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx .summary-loader .spinner {
+  grid-row: span 2;
+  width: 22px;
   height: 22px;
-  margin: 3px 0;
-}
-
-.lhx .skeleton-sub { width: 64%; }
-
-@keyframes lhx-shimmer {
-  from { background-position: 100% 0; }
-  to { background-position: -100% 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lhx .skeleton { animation: none; }
+  box-sizing: border-box;
+  border: 3px solid var(--s2-blue-300);
+  border-top-color: var(--s2-blue-900);
+  border-radius: 50%;
+  animation: lhx-spin 0.8s linear infinite;
 }
 
 /* how far the run is, and what failed */
@@ -989,30 +1034,12 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   line-height: 18px;
 }
 
-.lhx .run-note.running {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.lhx .run-note.running::before {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  box-sizing: border-box;
-  border: 2px solid var(--s2-blue-300);
-  border-top-color: var(--s2-blue-900);
-  border-radius: 50%;
-  content: "";
-  animation: lhx-spin 0.8s linear infinite;
-}
-
 @keyframes lhx-spin {
   to { transform: rotate(360deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lhx .run-note.running::before { animation: none; }
+  .lhx .summary-loader .spinner { animation: none; }
 }
 
 .lhx .waiting {
@@ -1022,28 +1049,17 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   font-size: 13px;
 }
 
-/* failed rows: tinted, with an (i) that opens the reason */
+/* failed rows: tinted, with the reason in the row (selecting the row opens the details) */
 .lhx tr.row-failed { background: var(--bad-bg); }
 .lhx tr.row-partial { background: var(--warn-bg); }
 
-.lhx .page-cell .row-error-btn {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  min-height: 0;
-  height: 18px;
-  margin-right: 8px;
-  padding: 0;
-  border-radius: 50%;
-  background: var(--bad);
-  color: #fff;
-  font: italic 700 12px/1 Georgia, serif;
-  vertical-align: -3px;
+.lhx .row-reason {
+  display: block;
+  margin-top: 2px;
+  color: var(--warn-ink);
+  font-size: 12px;
+  line-height: 16px;
 }
-
-.lhx tr.row-partial .row-error-btn { background: var(--warn); }
-
-.lhx .page-cell .row-error-btn:hover:not(:disabled) { background: var(--bad-ink); }
 
 /* the reason a row failed: the popup in red */
 .lhx-dialog.error .lhx-dialog-head { background: linear-gradient(180deg, var(--bad-bg), var(--s2-gray-25)); }
@@ -1552,7 +1568,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 
 .lhx-panel .run-error {
   display: grid;
-  gap: 4px;
+  gap: 12px;
   padding: 12px 16px;
   border-left: 4px solid var(--bad);
   border-radius: 8px;
@@ -1686,6 +1702,189 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   background: var(--s2-gray-75);
   font-size: 12px;
   line-height: 18px;
+}
+
+/* step 1: set up the API key */
+.lhx .setup {
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+  padding: 20px 24px;
+  border: 1px solid var(--s2-gray-200);
+  border-radius: 12px;
+  background: var(--s2-gray-25);
+}
+
+.lhx .main {
+  display: grid;
+  gap: 24px;
+}
+
+.lhx .setup[hidden],
+.lhx .main[hidden] { display: none; }
+
+.lhx .setup .step {
+  color: var(--s2-blue-900);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.lhx .setup h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 26px;
+}
+
+.lhx .setup > p:not(.step) { color: var(--s2-gray-800); }
+
+.lhx .key-field {
+  display: grid;
+  gap: 8px;
+}
+
+.lhx .setup-actions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.lhx .field-label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* the reason a row failed, in place of its scores */
+.lhx td.reason-cell {
+  color: var(--bad-ink);
+  font-size: 13px;
+  text-align: left;
+  white-space: normal;
+}
+
+/* Settings, in the header once the key is set up */
+.settings-btn {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--s2-gray-100);
+  color: var(--s2-gray-800);
+  font: 700 13px/18px var(--font);
+  cursor: pointer;
+}
+
+.settings-btn:hover { background: var(--s2-gray-200); }
+.settings-btn[hidden] { display: none; }
+
+.settings-btn:focus-visible {
+  outline: 2px solid var(--s2-blue-900);
+  outline-offset: 2px;
+}
+
+/* the key field in the Settings popup (outside .lhx) */
+.lhx-dialog .key-field {
+  display: grid;
+  gap: 6px;
+}
+
+.lhx-dialog .field-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.lhx-dialog .field-head label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.lhx-dialog .info-btn {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--s2-gray-600);
+  font-size: 0;
+  cursor: help;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M9 1a8 8 0 1 0 0 16A8 8 0 0 0 9 1Zm1 12H8V8h2v5Zm-1-6.3a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.lhx-dialog .key-input { position: relative; }
+
+.lhx-dialog .key-field .key-input input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 34px 0 10px;
+  border: 1px solid var(--s2-gray-300);
+  border-radius: 8px;
+  background: var(--s2-gray-50);
+  color: var(--s2-gray-1000);
+  font: 13px/18px var(--font);
+}
+
+.lhx-dialog .key-field .key-input .masked { -webkit-text-security: disc; }
+.lhx-dialog .key-field .key-input input[aria-invalid="true"] { border-color: var(--bad); }
+
+.lhx-dialog .key-clear {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--s2-gray-200);
+  color: var(--s2-gray-800);
+  font: 400 18px/1 var(--font);
+  cursor: pointer;
+}
+
+.lhx-dialog .key-clear[hidden] { display: none; }
+
+.lhx-dialog .key-field .field-msg {
+  margin: 0;
+  color: var(--bad-ink);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx-dialog .key-field .field-msg:empty { display: none; }
+
+.lhx-dialog .lhx-section > .lhx-btn { justify-self: start; }
+
+.lhx-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.lhx-check-box {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--s2-blue-900);
+}
+
+.lhx-dialog .key-field .key-input input:focus-visible,
+.lhx-dialog .key-clear:focus-visible,
+.lhx-dialog .info-btn:focus-visible,
+.lhx-check-box:focus-visible {
+  outline: 2px solid var(--s2-blue-900);
+  outline-offset: 2px;
 }
 
 @media (width >= 900px) {

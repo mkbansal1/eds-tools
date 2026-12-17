@@ -2,9 +2,36 @@ async (page) => {
   page.setDefaultTimeout(15000);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('http://localhost:3000/tools/apps/lighthouse/lighthouse.html');
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
   const out = {};
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // the help popups
+  const dlg = async (label, id, scope = '') => {
+    const r = {};
+    const btn = `${scope} button[aria-label="${label}"]`;
+    await page.click(btn);
+    r.open = await page.evaluate((i) => document.getElementById(i).open, id);
+    r.modal = await page.evaluate((i) => document.getElementById(i).matches(':modal'), id);
+    r.title = await page.textContent(`#${id} h2`);
+    r.focusInside = await page.evaluate((i) => document.getElementById(i).contains(document.activeElement), id);
+    await page.keyboard.press('Escape');
+    r.closedByEsc = await page.evaluate((i) => !document.getElementById(i).open, id);
+    r.focusBack = await page.evaluate((l) => document.activeElement?.getAttribute('aria-label') === l, label);
+    await page.click(btn);
+    await page.mouse.click(5, 5);
+    r.closedByBackdrop = await page.evaluate((i) => !document.getElementById(i).open, id);
+    await page.click(btn);
+    await page.click(`#${id} .lhx-dialog-x`);
+    r.closedByButton = await page.evaluate((i) => !document.getElementById(i).open, id);
+    r.text = await page.evaluate((i) => document.getElementById(i).innerText.replace(/\s+/g, ' ').slice(0, 120), id);
+    return r;
+  };
+  // step 1: the key, with its help popup
+  out.keyDialog = await dlg('About the API key', 'lh-key-help', '.setup');
+  await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));
+  await page.click('button:has-text("Save and continue")');
   const info = async (text) => {
     await page.fill('#lh-paste', text);
     return page.textContent('.info');
@@ -39,37 +66,10 @@ async (page) => {
   out.upQuoted = await up('q.csv', '"Source URL","EDS URL"\r\n"https://www.example.com/","https://main--mysite--myorg.aem.live/"\r\n');
   out.accept = await page.getAttribute('#lh-file', 'accept');
 
-  // the key's clear button
-  out.clearHiddenEmpty = await page.evaluate(() => { document.querySelector('#lh-key').value = ''; document.querySelector('#lh-key').dispatchEvent(new Event('input')); return document.querySelector('.key-clear').hidden; });
-  await page.fill('#lh-key', 'AIzaXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX');
-  out.clearShownWithKey = await page.isVisible('.key-clear');
-  await page.click('.key-clear');
-  out.afterClear = { value: await page.inputValue('#lh-key'), hidden: await page.isHidden('.key-clear'), status: await page.textContent('.status'), focus: await page.evaluate(() => document.activeElement.id) };
   out.tone = await page.evaluate(() => document.querySelector('.info').dataset.tone);
   out.noGrammarly = await page.getAttribute('#lh-paste', 'data-gramm');
-  out.statusAfterLoad = await page.evaluate(() => document.querySelectorAll('.field-hint').length);
   // the help popups
-  const dlg = async (label, id) => {
-    const r = {};
-    await page.click(`button[aria-label="${label}"]`);
-    r.open = await page.evaluate((i) => document.getElementById(i).open, id);
-    r.modal = await page.evaluate((i) => document.getElementById(i).matches(':modal'), id);
-    r.title = await page.textContent(`#${id} h2`);
-    r.focusInside = await page.evaluate((i) => document.getElementById(i).contains(document.activeElement), id);
-    await page.keyboard.press('Escape');
-    r.closedByEsc = await page.evaluate((i) => !document.getElementById(i).open, id);
-    r.focusBack = await page.evaluate((l) => document.activeElement?.getAttribute('aria-label') === l, label);
-    await page.click(`button[aria-label="${label}"]`);
-    await page.mouse.click(5, 5);
-    r.closedByBackdrop = await page.evaluate((i) => !document.getElementById(i).open, id);
-    await page.click(`button[aria-label="${label}"]`);
-    await page.click(`#${id} .lhx-dialog-x`);
-    r.closedByButton = await page.evaluate((i) => !document.getElementById(i).open, id);
-    r.text = await page.evaluate((i) => document.getElementById(i).innerText.replace(/\s+/g, ' ').slice(0, 120), id);
-    return r;
-  };
   out.pagesDialog = await dlg('Adding pages', 'lh-pages-help');
-  out.keyDialog = await dlg('Google PageSpeed Insights API key', 'lh-key-help');
   // the sample link inside the popup works too
   await page.click('button[aria-label="Adding pages"]');
   const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#lh-pages-help a[download]')]);
