@@ -47,7 +47,7 @@ tools/apps/lighthouse/
     csv.js               reads an uploaded .csv (commas only) and writes the sample file
     validate.js          the input checks: EDS and live addresses, the API key
     details.js           a page's details: condenses Lighthouse's answer, the EDS next steps,
-                         the side panel
+                         the details popup
     excel.js             the Excel report (Dashboard, Results, Detailed Metrics, Comparison)
   vendor/
     exceljs.min.js       ExcelJS 4.4.0 (MIT): writes the report
@@ -144,7 +144,7 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
 8. **Results:** `parseResult` keeps the four category scores (0 to 100), LCP, CLS, TBT, FCP,
    Speed Index, TTI, Max Potential FID, the `is-crawlable` audit and CrUX field data.
 9. **A page's details** (`scripts/details.js`, Dec 2026, the owner's ask: "more details from
-   Lighthouse on clicking a row, with actionable next steps"; owner's choices: a side panel, all
+   Lighthouse on clicking a row, with actionable next steps"; owner's choices: a popup (first a side panel; the owner then preferred a centred popup), all
    four kinds of details, EDS advice, pairs open on EDS with Live on a tab):
    - `extractDetails(json)` runs in `parseResult` and keeps a compact `rec.details`: the lab
      metrics with their audit score; per category the failed audits (score < 0.9, not
@@ -161,7 +161,9 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    - `edsTip(id)` maps about 60 audit ids (Lighthouse 12 and 13 names) to ~23 Edge Delivery
      Services next steps (`TIP` / `TIP_FOR`). Keep them short, accurate and EDS-specific; add new
      audit ids as Lighthouse renames them.
-   - `openDetails(row)` builds the panel (`<dialog class="lhx-panel">`, `showModal()`,
+   - `openDetails(row)` builds the popup (`<dialog class="lhx-panel">`, centred, a fixed size so
+     switching tabs doesn't make it jump: min(820px, 100vw − 32px) × min(860px, 100dvh − 48px),
+     almost full screen on phones; `showModal()`,
      `closedby="any"` with the Safari fallback): head (path, device, address), EDS / Live
      tabs for pairs, the scores, category tabs with counts (`role="tab"`, sticky while the list
      scrolls), the tab's content, a footer with **Close** and **Open in PageSpeed Insights**.

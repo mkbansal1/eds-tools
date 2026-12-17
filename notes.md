@@ -23,7 +23,7 @@ tests, screenshots, commit messages).
 | Inside Experience Workspace | **Not tested** (needs the owner's sign-in). Tested only in a plain iframe. |
 | DA Marketplace listing | **Not submitted** (ask the owner first). Entry text in `tools/apps/lighthouse/NOTES.md`. |
 | Last reported issue | A 404 EDS page showed scores → fixed (page error statuses now fail the row). Waiting for the owner to re-run. |
-| Last feature (17 Dec) | **A page's details**: selecting a row opens a side panel with Lighthouse's details and actionable next steps, including Edge Delivery Services tips (`scripts/details.js`). Tested with Lighthouse's sample report; not yet with a real run. |
+| Last feature (17 Dec) | **A page's details**: selecting a row opens a popup with Lighthouse's details and actionable next steps, including Edge Delivery Services tips (`scripts/details.js`). Tested with Lighthouse's sample report; not yet with a real run. |
 | Context and tests | `notes.md` (this file), `tools/apps/lighthouse/test/` (the test scripts) and the `.eslintignore` / `.hlxignore` lines that ignore the test folder are committed on `mkbansal1-patch-1` (part of PR #2). |
 
 ---
@@ -133,7 +133,7 @@ Incorporated"), as `adobe-rnd/aem-apps` requires.
    rows**, in list order. Failed rows red (pair half-failed: orange) with an (i) → error popup.
 6. **End:** tiles show averages; SEO note if aem.live pages lost SEO points; "N rows failed:
    select the (i)…"; Download Excel enabled. **Cancel** keeps the finished rows.
-7. **Details:** selecting a row (its page name or anywhere on it) opens a side panel: scores,
+7. **Details:** selecting a row (its page name or anywhere on it) opens a popup: scores,
    tabs Performance / Accessibility / Best Practices / SEO / Real visitors with issue counts;
    Performance shows lab metrics, the LCP element and its time split, layout-shift elements,
    long tasks and "What to improve"; each issue opens to Lighthouse's explanation, an "On Edge
@@ -290,7 +290,7 @@ documented error formats; verified with mocks only.)
 | Hint text | "One address per line" removed (the example text shows it). |
 | Clear key | × inside the key field. |
 | Add-on | `modern-web-guidance` enabled locally (asked twice to disable; kept on). |
-| Page details | Side panel; all four kinds (opportunities, CWV elements, failed checks, field data); EDS-specific next steps added; pairs open on EDS with a Live tab. |
+| Page details | A centred popup (first built as a side panel; the owner preferred a popup); all four kinds (opportunities, CWV elements, failed checks, field data); EDS-specific next steps added; pairs open on EDS with a Live tab. |
 
 ### Notable problems found and fixed along the way
 

@@ -1102,36 +1102,37 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   text-decoration: none;
 }
 
-/* a page's details: a side panel from the right */
+/* a page's details: a popup in the middle of the screen, the same size whatever the tab (so
+   switching tabs doesn't make it jump) */
 .lhx-panel {
   position: fixed;
-  inset: 0 0 0 auto;
-  width: min(640px, 100vw);
-  max-width: 100vw;
-  height: 100dvh;
-  max-height: 100dvh;
+  inset: 0;
+  width: min(820px, calc(100vw - 32px));
+  max-width: none;
+  height: min(860px, calc(100dvh - 48px));
+  max-height: none;
   box-sizing: border-box;
   flex-direction: column;
-  margin: 0;
+  margin: auto;
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-left: 1px solid var(--s2-gray-200);
+  border-radius: 16px;
   background: var(--s2-gray-25);
   color: var(--s2-gray-1000);
-  box-shadow: -12px 0 40px rgb(0 0 0 / 18%);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 28%);
   font: 14px/20px var(--font);
 }
 
 .lhx-panel[open] {
   display: flex;
-  animation: lhx-slide-in 0.2s ease-out;
+  animation: lhx-pop-in 0.16s ease-out;
 }
 
-@keyframes lhx-slide-in {
+@keyframes lhx-pop-in {
   from {
     opacity: 0;
-    transform: translateX(32px);
+    transform: scale(0.98);
   }
 }
 
@@ -1139,14 +1140,18 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   .lhx-panel[open] { animation: none; }
 }
 
-.lhx-panel::backdrop { background: rgb(15 18 25 / 30%); }
+.lhx-panel::backdrop {
+  background: rgb(15 18 25 / 45%);
+  backdrop-filter: blur(2px);
+}
 
 .lhx-panel-head {
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  padding: 16px 16px 12px 20px;
+  padding: 18px 20px 14px 24px;
   border-bottom: 1px solid var(--s2-gray-200);
+  background: linear-gradient(180deg, var(--info-bg), var(--s2-gray-25));
 }
 
 .lhx-panel-heading {
@@ -1175,7 +1180,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   display: flex;
   gap: 2px;
   width: max-content;
-  margin: 12px 20px 0;
+  margin: 12px 24px 0;
   padding: 2px;
   border-radius: 14px;
   background: var(--s2-gray-100);
@@ -1204,7 +1209,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   grid-auto-rows: max-content;
   align-content: start;
   gap: 16px;
-  padding: 16px 20px 20px;
+  padding: 16px 24px 20px;
   overflow-y: auto;
 }
 
@@ -1571,6 +1576,11 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 }
 
 @media (width < 600px) {
+  .lhx-panel {
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 16px);
+  }
+
   .lhx-panel-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lhx-phases li { grid-template-columns: 110px minmax(0, 1fr) 56px; }
 }

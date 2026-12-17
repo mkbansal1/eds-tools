@@ -130,7 +130,7 @@ Excel report adds it. New or low-traffic sites usually have none.
 
 ## A page's details
 
-Select a row to open its details in a panel on the right (Esc or **Close** closes it). For a
+Select a row to open its details in a popup (Esc, **Close** or a click outside closes it). For a
 live and EDS pair it opens on the **EDS page**, with the **Live page** on a second tab.
 
 - **Scores** of the four categories, then tabs with the number of issues in each.

@@ -15,7 +15,7 @@
  */
 /*
  * A page's Lighthouse details: what to improve, with next steps. extractDetails() condenses a
- * PageSpeed Insights answer (Lighthouse 12 or 13) into what the side panel shows; openDetails()
+ * PageSpeed Insights answer (Lighthouse 12 or 13) into what the details popup shows; openDetails()
  * opens the panel for a row.
  */
 
@@ -326,7 +326,7 @@ const TIP_FOR = {
 };
 export const edsTip = (id) => TIP[TIP_FOR[id]] || '';
 
-/* ---------- the side panel ---------- */
+/* ---------- the details popup ---------- */
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -496,7 +496,7 @@ function makePanel() {
 }
 
 /**
- * Opens the side panel for a row.
+ * Opens the details popup for a row.
  * @param {{ title: string, device: string, deviceLabel: string,
  *   pages: { label: string, url: string, rec: object }[] }} row
  */
