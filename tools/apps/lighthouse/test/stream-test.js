@@ -1,5 +1,7 @@
 async (page) => {
   page.setDefaultTimeout(15000);
+  // after a run the form is folded into the run bar: Edit pages opens it again
+  const openForm = async () => { if (await page.isVisible('.run-bar .edit-btn')) await page.click('.run-bar .edit-btn'); };
   await page.setViewportSize({ width: 1280, height: 900 });
   const KEY = 'AIza' + 'X'.repeat(35);
   await page.addInitScript(() => {
@@ -35,8 +37,8 @@ async (page) => {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const out = {};
-  await page.uncheck('.check input[value=desktop]');
-  await page.fill('#lh-paste', [
+  await openForm(); await page.uncheck('.check input[value=desktop]');
+  await openForm(); await page.fill('#lh-paste', [
     'https://www.example.com/,https://main--mysite--myorg.aem.live/',
     'https://www.example.com/slow,https://main--mysite--myorg.aem.live/slow',
     'https://www.example.com/a,https://main--mysite--myorg.aem.live/nothtml',
@@ -49,13 +51,16 @@ async (page) => {
   out.during = await page.evaluate(() => ({
     rows: [...document.querySelectorAll('.output tbody tr')].map((r) => r.querySelector('.page-cell .row-open, .page-cell strong')?.textContent),
     tiles: document.querySelectorAll('.tiles').length,
-    loader: document.querySelector('.summary-loader')?.getAttribute('role'),
-    spin: getComputedStyle(document.querySelector('.summary-loader .spinner')).animationName,
+    // the run bar is the only spinner and the only live region; the summary placeholder is quiet
+    loader: !!document.querySelector('.summary-loader') && !document.querySelector('.summary-loader[role]'),
+    barSpin: getComputedStyle(document.querySelector('.run-bar-icon')).animationName,
+    spinners: [...document.querySelectorAll('.lhx *')].filter((e) => getComputedStyle(e).animationName === 'lhx-spin').length,
+    focus: document.activeElement?.textContent,
     downloadDisabled: document.querySelector('.output .actions button.primary').disabled,
     note: document.querySelector('.run-note')?.textContent,
-    running: !document.querySelector('.form progress').hidden,
+    running: !document.querySelector('.run-bar-progress').hidden,
   }));
-  await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('.run-bar-progress').hidden, null, { timeout: 20000 });
   out.after = await page.evaluate(() => ({
     rows: [...document.querySelectorAll('.output tbody tr')].map((r) => ({
       path: r.querySelector('.page-cell .row-open, .page-cell strong')?.textContent,
@@ -69,6 +74,7 @@ async (page) => {
     seo: !!document.querySelector('.seo-note'),
     rowBg: getComputedStyle(document.querySelector('tr.row-failed')).backgroundColor,
     partialBg: getComputedStyle(document.querySelector('tr.row-partial')).backgroundColor,
+    focus: document.activeElement?.textContent,
   }));
   out.calls = await page.evaluate(() => window.__calls);
   // the half-failed pair opens its details: the failed EDS page shows the error and what to do,
@@ -94,18 +100,19 @@ async (page) => {
   const box = await (await page.$('.lhx .output')).boundingBox();
   await page.screenshot({ path: '/tmp/playwright/lh-test/stream-done.png', clip: { x: 0, y: box.y - 8, width: 1280, height: Math.min(700, box.height + 16) }, fullPage: true });
   // during a run: screenshot, then Cancel
-  await page.fill('#lh-paste', [1, 2, 3].map((n) => `https://main--mysite--myorg.aem.live/x${n}`).concat(['https://main--mysite--myorg.aem.live/slow2', 'https://main--mysite--myorg.aem.live/slow3']).join('\n'));
+  await openForm(); await page.fill('#lh-paste', [1, 2, 3].map((n) => `https://main--mysite--myorg.aem.live/x${n}`).concat(['https://main--mysite--myorg.aem.live/slow2', 'https://main--mysite--myorg.aem.live/slow3']).join('\n'));
   await page.click('button:has-text("Run analysis")');
   await page.waitForFunction(() => document.querySelectorAll('.output tbody tr').length >= 2, null, { timeout: 10000 });
   const box2 = await (await page.$('.lhx .output')).boundingBox();
   await page.screenshot({ path: '/tmp/playwright/lh-test/stream-running.png', clip: { x: 0, y: box2.y - 8, width: 1280, height: Math.min(500, box2.height + 16) }, fullPage: true });
   await page.click('button:has-text("Cancel")');
-  await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector('.run-bar-progress').hidden, null, { timeout: 10000 });
   out.cancelled = await page.evaluate(() => ({
     rows: document.querySelectorAll('.output tbody tr').length,
     note: document.querySelector('.run-note')?.textContent,
     downloadEnabled: !document.querySelector('.output .actions button.primary').disabled,
     tiles: document.querySelectorAll('.tiles .tile.loading').length,
+    focus: document.activeElement?.textContent,
   }));
   out.errors = errors;
   return out;

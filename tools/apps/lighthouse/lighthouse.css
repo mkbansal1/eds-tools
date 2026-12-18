@@ -120,16 +120,98 @@ a { color: var(--s2-blue-900); }
   gap: 16px;
 }
 
-/* Run analysis (Cancel beside it during a run), then what's missing */
+/* under the box: the devices on the left; what Run waits for and Run analysis on the right */
+.lhx .form-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .lhx .run-line {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;
   align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
 }
 
+/* the form folded during and after a run: what is scored, how far, Cancel or Edit pages */
+.lhx .run-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 12px 16px;
+  border: 1px solid var(--s2-gray-200);
+  border-radius: 12px;
+  background: var(--s2-gray-25);
+}
+
+.lhx .run-bar[data-stage="running"] {
+  border-color: var(--s2-blue-400);
+  background: var(--s2-blue-100);
+}
+
+.lhx .run-bar-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--good-bg);
+  color: var(--good-ink);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.lhx .run-bar[data-stage="done"] .run-bar-icon::before { content: "✓"; }
+
+.lhx .run-bar[data-stage="cancelled"] .run-bar-icon {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.lhx .run-bar[data-stage="cancelled"] .run-bar-icon::before { content: "–"; }
+
+/* while running: a spinning ring */
+.lhx .run-bar[data-stage="running"] .run-bar-icon {
+  box-sizing: border-box;
+  border: 3px solid var(--s2-blue-300);
+  border-top-color: var(--s2-blue-900);
+  background: none;
+  animation: lhx-spin 0.9s linear infinite;
+}
+
+.lhx .run-bar-text {
+  display: grid;
+  min-width: 0;
+}
+
+.lhx .run-bar-title {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.lhx .run-bar-sub {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx .run-bar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.lhx .run-bar-progress { grid-column: 1 / -1; }
+
+.lhx .run-bar[hidden],
+.lhx .form[hidden] { display: none; }
+
 .lhx .field-head,
-.lhx .run-row,
 .lhx .toolbar,
 .lhx .actions {
   display: flex;
@@ -377,7 +459,7 @@ a { color: var(--s2-blue-900); }
 }
 
 /* Run analysis keeps a comfortable width */
-.lhx .run-row > :first-child { min-width: 160px; }
+.lhx .run-line > .primary { min-width: 160px; }
 
 /* a thin progress line */
 .lhx progress {
@@ -452,14 +534,16 @@ a { color: var(--s2-blue-900); }
 
 /* each device has its colour: Mobile indigo, Desktop cyan */
 .lhx .mobile,
-.lhx [data-device="mobile"] {
+.lhx [data-device="mobile"],
+.lhx-panel [data-device="mobile"] {
   --device-bg: var(--s2-indigo-100);
   --device-ink: var(--s2-indigo-1100);
   --device-solid: var(--s2-indigo-900);
 }
 
 .lhx .desktop,
-.lhx [data-device="desktop"] {
+.lhx [data-device="desktop"],
+.lhx-panel [data-device="desktop"] {
   --device-bg: var(--s2-cyan-100);
   --device-ink: var(--s2-cyan-1100);
   --device-solid: var(--s2-cyan-900);
@@ -710,17 +794,10 @@ a { color: var(--s2-blue-900); }
   max-width: 20rem;
 }
 
-/* the page's path, then its Live and EDS links on the same line */
+/* the page's path */
 .lhx .page-cell strong {
   font-weight: 700;
   overflow-wrap: anywhere;
-}
-
-.lhx .page-links {
-  display: inline-flex;
-  gap: 8px;
-  margin-left: 8px;
-  font-size: 12px;
 }
 
 .lhx .vital .live { color: var(--muted); }
@@ -746,8 +823,6 @@ a { color: var(--s2-blue-900); }
   outline-offset: 2px;
 }
 
-.lhx .form > progress,
-.lhx .form > .status { grid-column: 1 / -1; }
 
 /* help popups: modal dialogs, outside .lhx (appended to the body) */
 .lhx-dialog {
@@ -1121,15 +1196,13 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   line-height: 16px;
 }
 
-.lhx .summary-loader .spinner {
+.lhx .summary-loader .loader-icon {
   grid-row: span 2;
   width: 22px;
   height: 22px;
   box-sizing: border-box;
-  border: 3px solid var(--s2-blue-300);
-  border-top-color: var(--s2-blue-900);
+  border: 2px dashed var(--s2-gray-400);
   border-radius: 50%;
-  animation: lhx-spin 0.8s linear infinite;
 }
 
 /* how far the run is, and what failed */
@@ -1144,7 +1217,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lhx .summary-loader .spinner,
+  .lhx .run-bar[data-stage="running"] .run-bar-icon,
   .lhx .device-view.switched { animation: none; }
 }
 
@@ -1207,21 +1280,17 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   overflow-wrap: anywhere;
 }
 
-.lhx .page-cell .row-open.url {
-  color: var(--s2-blue-900);
-  font-weight: 400;
-}
-
 .lhx .page-cell .row-open:hover:not(:disabled) {
   background: none;
   color: var(--s2-blue-1000);
   text-decoration: underline;
 }
 
-.lhx .page-cell .open-link {
-  margin-left: 6px;
+.lhx .page-host {
+  margin-left: 8px;
+  color: var(--muted);
   font-size: 12px;
-  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 /* a page's details: a popup in the middle of the screen, the same size whatever the tab (so
@@ -1297,12 +1366,19 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   overflow-wrap: anywhere;
 }
 
-/* EDS page / Live page */
+/* the device (Mobile / Desktop, when both were run), then EDS page / Live page */
+.lhx-panel-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 12px 24px 0;
+}
+
 .lhx-panel-pages {
   display: flex;
   gap: 2px;
   width: max-content;
-  margin: 12px 24px 0;
   padding: 2px;
   border-radius: 14px;
   background: var(--s2-gray-100);
@@ -1324,6 +1400,20 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   color: var(--s2-gray-1000);
   box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
 }
+
+.lhx-panel-devices .lhx-page-tab {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* the device on screen, in its colour */
+.lhx-panel-devices .lhx-page-tab[aria-pressed="true"] {
+  background: var(--device-solid);
+  color: #fff;
+}
+
+.lhx-tab-icon { display: inline-grid; }
 
 .lhx-panel-body {
   display: grid;

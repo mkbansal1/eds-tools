@@ -588,19 +588,47 @@ function makePanel() {
   return dialog;
 }
 
+// A switch of buttons (aria-pressed): the devices, or the EDS and Live pages of a pair.
+function switchGroup(cls, label, items, current, onPick) {
+  const group = el('div', cls);
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', label);
+  items.forEach((item, i) => {
+    const b = el('button', 'lhx-page-tab');
+    b.type = 'button';
+    if (item.device) b.dataset.device = item.device;
+    if (item.icon) {
+      const icon = el('span', 'lhx-tab-icon');
+      icon.innerHTML = item.icon;
+      b.append(icon);
+    }
+    b.append(item.label);
+    b.setAttribute('aria-pressed', String(i === current));
+    b.addEventListener('click', () => onPick(i));
+    group.append(b);
+  });
+  return group;
+}
+
 /**
  * Opens the details popup for a row.
- * @param {{ title: string, device: string, deviceLabel: string,
- *   pages: { label: string, url: string, rec: object }[],
- *   failed?: (page: object) => Node[] }} row  failed: what to show for a page that failed
+ * @param {{ title: string,
+ *   devices: { key: string, label: string, icon?: string,
+ *     pages: { label: string, url: string, rec: object }[] }[],
+ *   device: string,
+ *   failed?: (page: object, device: string) => Node[] }} row
+ *   devices: each device the row was scored on (the popup switches between them); device: the
+ *   one to open on; failed: what to show for a page that failed
  */
 export function openDetails(row) {
   panel = panel || makePanel();
+  let deviceIndex = Math.max(0, row.devices.findIndex((d) => d.key === row.device));
   let pageIndex = 0;
   let tab = 'performance';
 
   const draw = () => {
-    const page = row.pages[pageIndex];
+    const device = row.devices[deviceIndex];
+    const page = device.pages[pageIndex] || device.pages[0];
     const { rec } = page;
     panel.textContent = '';
 
@@ -609,7 +637,7 @@ export function openDetails(row) {
     const h = el('h2', '', row.title);
     h.id = 'lh-details-title';
     const sub = el('p');
-    sub.append(`${row.deviceLabel} · `, link(page.url, page.url));
+    sub.append(`${device.label} · `, link(page.url, page.url));
     heading.append(h, sub);
     const x = el('button', 'lhx-dialog-x', '×');
     x.type = 'button';
@@ -618,26 +646,32 @@ export function openDetails(row) {
     head.append(heading, x);
     panel.append(head);
 
-    if (row.pages.length > 1) {
-      const pages = el('div', 'lhx-panel-pages');
-      row.pages.forEach((p, i) => {
-        const b = el('button', 'lhx-page-tab', p.label);
-        b.type = 'button';
-        b.setAttribute('aria-pressed', String(i === pageIndex));
-        b.addEventListener('click', () => {
-          pageIndex = i;
-          draw();
-        });
-        pages.append(b);
-      });
-      panel.append(pages);
+    // the device (when both were run), then the EDS and Live pages of a pair; switching keeps
+    // the other choices and the category tab
+    const switches = el('div', 'lhx-panel-switches');
+    if (row.devices.length > 1) {
+      switches.append(switchGroup('lhx-panel-pages lhx-panel-devices', 'Device', row.devices.map((d) => ({
+        label: d.label, icon: d.icon, device: d.key,
+      })), deviceIndex, (i) => {
+        deviceIndex = i;
+        draw();
+        panel.querySelector('.lhx-panel-devices [aria-pressed="true"]')?.focus();
+      }));
     }
+    if (device.pages.length > 1) {
+      switches.append(switchGroup('lhx-panel-pages', 'Page', device.pages, pageIndex, (i) => {
+        pageIndex = i;
+        draw();
+        panel.querySelector('.lhx-panel-pages:not(.lhx-panel-devices) [aria-pressed="true"]')?.focus();
+      }));
+    }
+    if (switches.childElementCount) panel.append(switches);
 
     const body = el('div', 'lhx-panel-body');
     if (rec.status !== 'ok' || !rec.details) {
       const box = el('div', 'run-error');
       box.append(el('h3', '', 'This page couldn\'t be scored'));
-      if (row.failed) box.append(...row.failed(page));
+      if (row.failed) box.append(...row.failed(page, device.key));
       else box.append(el('p', '', rec.error || 'No details.'));
       body.append(box);
     } else {
@@ -689,7 +723,7 @@ export function openDetails(row) {
     const close = el('button', 'lhx-btn', 'Close');
     close.type = 'button';
     close.addEventListener('click', () => panel.close());
-    const psi = link('Open in PageSpeed Insights', `https://pagespeed.web.dev/analysis?url=${encodeURIComponent(page.url)}&form_factor=${row.device}`);
+    const psi = link('Open in PageSpeed Insights', `https://pagespeed.web.dev/analysis?url=${encodeURIComponent(page.url)}&form_factor=${device.key}`);
     psi.className = 'lhx-btn primary';
     psi.append(el('span', 'visually-hidden', ' (opens in a new tab)'));
     foot.append(close, psi);

@@ -1,5 +1,7 @@
 async (page) => {
   page.setDefaultTimeout(15000);
+  // after a run the form is folded into the run bar: Edit pages opens it again
+  const openForm = async () => { if (await page.isVisible('.run-bar .edit-btn')) await page.click('.run-bar .edit-btn'); };
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.addInitScript(() => {
     const real = window.fetch;
@@ -57,11 +59,11 @@ async (page) => {
   }
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.uncheck('.check input[value=desktop]');
+  await openForm(); await page.uncheck('.check input[value=desktop]');
   const base = 'https://main--mysite--myorg.aem.live';
-  await page.fill('#lh-paste', ['/', '/missing', '/warned', '/broken', '/down', '/moved'].map((p) => base + p).join('\n'));
+  await openForm(); await page.fill('#lh-paste', ['/', '/missing', '/warned', '/broken', '/down', '/moved'].map((p) => base + p).join('\n'));
   await page.click('button:has-text("Run analysis")');
-  await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('.run-bar-progress').hidden, null, { timeout: 20000 });
   const out = {};
   out.rows = await page.evaluate(() => [...document.querySelectorAll('.output tbody tr')].map((r) => ({
     url: r.querySelector('.page-cell .row-open, .page-cell strong')?.textContent,

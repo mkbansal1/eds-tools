@@ -649,6 +649,14 @@ function pairTile(stat) {
   return tile;
 }
 
+const hostOf = (url) => {
+  try {
+    return new URL(url).host;
+  } catch (e) {
+    return '';
+  }
+};
+
 const pathOf = (url) => {
   try {
     const u = new URL(url);
@@ -681,9 +689,7 @@ function pageCell(r, opener) {
   const td = el('td', 'page-cell');
   const label = pageName(pathOf(r.eds), opener, `open-${r.row}`);
   label.title = `Live: ${r.source}\nEDS: ${r.eds}`;
-  const links = el('span', 'page-links');
-  links.append(link('Live', r.source), link('EDS', r.eds));
-  td.append(label, links);
+  td.append(label);
   return td;
 }
 
@@ -1025,10 +1031,10 @@ function drawList(tableWrap, state, active, rows, opts) {
     const td = el('td', 'page-cell');
     // a scored page opens its details; a failed one, its error
     const opener = failed ? () => opts.onError(row) : () => opts.opener(row);
-    const open = link('↗', url);
-    open.className = 'open-link';
-    open.setAttribute('aria-label', `Open ${url} in a new tab`);
-    td.append(pageName(url, opener, `open-${row.i}`, 'url'), open);
+    // the path, then the host in small type; the address itself is linked in the details
+    const name = pageName(pathOf(url), opener, `open-${row.i}`);
+    name.title = url;
+    td.append(name, el('span', 'page-host', hostOf(url)));
     tr.append(td);
     rowClick(tr, opener);
     if (failed) {
@@ -1048,6 +1054,36 @@ function drawList(tableWrap, state, active, rows, opts) {
   });
   table.append(thead, body);
   tableWrap.append(table);
+}
+
+// The devices a row was scored on, for its details popup (which switches between them):
+// pagesFor(device) gives the row's pages on that device; a device still running is left out.
+const detailDevices = (state, pagesFor) => state.strategies
+  .map((s) => ({
+    key: s, label: DEVICE[s], icon: DEVICE_ICON[s], pages: pagesFor(s),
+  }))
+  .filter((d) => d.pages.every((pg) => pg.rec));
+
+// In the details, a page that failed: the same facts and advice as the error popup.
+const failedDetails = ({ url, rec }, device) => [
+  errorFacts(url, rec, device),
+  callout('What to do', [errorAdvice(rec)]),
+];
+
+// "1 min 32 s", "40 s"
+function duration(ms) {
+  const sec = Math.max(1, Math.round(ms / 1000));
+  return sec < 60 ? `${sec} s` : `${Math.floor(sec / 60)} min ${sec % 60} s`;
+}
+
+// What's left of a run: from the time so far, or (before 2 results) about 13 s per request,
+// two at a time.
+function timeLeft(done, total, ms) {
+  const left = done >= 2
+    ? (ms / done) * (total - done)
+    : Math.ceil((total - done) / CONCURRENCY) * 13000;
+  if (left < 60000) return 'less than a minute left';
+  return `about ${Math.round(left / 60000)} min left`;
 }
 
 // phase: 'running' (rows so far, one loader for the summary), 'done' or 'cancelled'
@@ -1138,13 +1174,13 @@ function renderResults(container, state, phase) {
   const unit = pairs ? 'page pairs' : 'pages';
 
   if (running) {
-    // one loader for the summary; the tiles appear when the run ends
+    // a quiet placeholder for the summary (the run bar above shows the progress);
+    // the tiles appear when the run ends
     const loader = el('div', 'summary-loader');
-    loader.setAttribute('role', 'status');
     loader.append(
-      el('span', 'spinner'),
-      el('strong', 'loader-title', `Scoring ${state.pairs.length} ${unit}… ${done.length} finished`),
-      el('span', '', 'The averages appear when the run ends; each row shows as soon as it\'s ready.'),
+      el('span', 'loader-icon'),
+      el('strong', 'loader-title', 'The averages appear when the run ends'),
+      el('span', '', 'Each row shows below as soon as its pages are scored.'),
     );
     view.append(loader);
   } else {
@@ -1181,16 +1217,11 @@ function renderResults(container, state, phase) {
       opener: (r) => () => openDetails({
         title: pathOf(r.eds),
         device: active,
-        deviceLabel: DEVICE[active],
-        pages: [
-          { label: 'EDS page', url: r.eds, rec: r.edsResult },
-          { label: 'Live page', url: r.source, rec: r.liveResult },
-        ],
-        // a page of the pair that failed: the same facts and advice as the error popup
-        failed: ({ url, rec }) => [
-          errorFacts(url, rec, active),
-          callout('What to do', [errorAdvice(rec)]),
-        ],
+        devices: detailDevices(state, (s) => [
+          { label: 'EDS page', url: r.eds, rec: get(s, r.eds) },
+          { label: 'Live page', url: r.source, rec: get(s, r.source) },
+        ]),
+        failed: failedDetails,
       }),
       onError: (r) => showRowError(
         [['Live page', r.source, r.liveResult], ['EDS page', r.eds, r.edsResult]]
@@ -1208,8 +1239,8 @@ function renderResults(container, state, phase) {
         openDetails({
           title: pathOf(url),
           device: active,
-          deviceLabel: DEVICE[active],
-          pages: [{ label, url, rec: get(active, url) }],
+          devices: detailDevices(state, (s) => [{ label, url, rec: get(s, url) }]),
+          failed: failedDetails,
         });
       },
       onError: ({ p }) => {
@@ -1535,25 +1566,42 @@ function init(block) {
   const start = el('button', 'primary', 'Run analysis');
   start.type = 'button';
   start.disabled = true;
-  const cancel = el('button', '', 'Cancel');
-  cancel.type = 'button';
-  cancel.hidden = true;
-  const runRow = el('div', 'run-row');
-  runRow.append(start, cancel);
   const runHint = el('p', 'run-hint');
   settings.append(devicesHead, strat);
+  // the devices on the left, Run analysis (and what it waits for) on the right
   const runLine = el('div', 'run-line');
-  runLine.append(runRow, runHint);
+  runLine.append(runHint, start);
+  const formFoot = el('div', 'form-foot');
+  formFoot.append(settings, runLine);
+  form.append(pages, formFoot);
 
-  const progress = el('progress');
-  progress.hidden = true;
+  // During and after a run the form folds into one bar: what is being scored, how far it is,
+  // Cancel; then what was scored and Edit pages, which opens the form again.
+  const runBar = el('section', 'run-bar');
+  runBar.hidden = true;
+  runBar.setAttribute('aria-label', 'Run');
+  const barIcon = el('span', 'run-bar-icon');
+  barIcon.setAttribute('aria-hidden', 'true');
+  const barTitle = el('strong', 'run-bar-title');
+  const barSub = el('span', 'run-bar-sub');
+  barSub.setAttribute('role', 'status');
+  const barText = el('div', 'run-bar-text');
+  barText.append(barTitle, barSub);
+  const cancel = el('button', '', 'Cancel');
+  cancel.type = 'button';
+  const editPages = el('button', 'edit-btn', 'Edit pages');
+  editPages.type = 'button';
+  const barActions = el('div', 'run-bar-actions');
+  barActions.append(cancel, editPages);
+  const progress = el('progress', 'run-bar-progress');
+  runBar.append(barIcon, barText, barActions, progress);
+
   const status = el('p', 'status');
   status.setAttribute('aria-live', 'polite');
   const output = el('div', 'output');
 
-  form.append(pages, settings, runLine, progress, status);
   const main = el('div', 'main');
-  main.append(form, output);
+  main.append(runBar, form, status, output);
   block.append(setup, main);
 
   // Settings: the API key, and the results table's columns
@@ -1668,39 +1716,80 @@ function init(block) {
     if (e.key === 'Enter') saveSetup();
   });
 
+  // The form, or the run bar in its place.
+  const showForm = (open) => {
+    form.hidden = !open;
+    runBar.hidden = open;
+  };
+  editPages.addEventListener('click', () => {
+    showForm(true);
+    paste.focus();
+  });
+  // "7 pages on Mobile & Desktop", "5 page pairs on Mobile"
+  const runSubject = () => {
+    const n = state.pairs.length;
+    let what = `${n} page${n === 1 ? '' : 's'}`;
+    if (state.mode === 'pairs') what = `${n} page pair${n === 1 ? '' : 's'}`;
+    if (state.mode === 'source') what = `${n} live page${n === 1 ? '' : 's'}`;
+    return `${what} on ${state.strategies.map((d) => DEVICE[d]).join(' & ')}`;
+  };
+  const drawBar = (stage, done, total, ms) => {
+    runBar.dataset.stage = stage;
+    cancel.hidden = stage !== 'running';
+    editPages.hidden = stage === 'running';
+    progress.hidden = stage !== 'running';
+    progress.max = total;
+    progress.value = done;
+    const verb = state.mode === 'pairs' ? 'Comparing' : 'Analyzing';
+    if (stage === 'running') {
+      barTitle.textContent = `${verb} ${runSubject()}…`;
+      barSub.textContent = `${done} of ${total} scores done · ${timeLeft(done, total, ms)}`;
+    } else if (stage === 'cancelled') {
+      barTitle.textContent = `Cancelled: ${runSubject()}`;
+      barSub.textContent = `${done} of ${total} scores done in ${duration(ms)}`;
+    } else {
+      barTitle.textContent = `${state.mode === 'pairs' ? 'Compared' : 'Scored'} ${runSubject()}`;
+      barSub.textContent = `${total} ${total === 1 ? 'score' : 'scores'} in ${duration(ms)}`;
+    }
+  };
+
   // Runs the list: each row shows as soon as its pages are done; the tiles when the run ends.
   const execute = async (runKey) => {
     const { jobs } = state;
     running = true;
     controller = new AbortController();
     updateRun();
-    cancel.hidden = false;
-    progress.hidden = false;
-    progress.max = jobs.length;
-    progress.value = 0;
-    status.textContent = `Running ${jobs.length} request${jobs.length === 1 ? '' : 's'}…`;
+    const started = Date.now();
+    drawBar('running', 0, jobs.length, 0);
+    showForm(false);
+    // Run analysis is now hidden: keep the keyboard focus on the bar
+    cancel.focus({ preventScroll: true });
+    status.textContent = '';
     state.results = {};
     phase = 'running';
     renderResults(output, state, phase);
 
     const { fatal } = await runAll(jobs, runKey, controller, state.results, () => {
-      const n = Object.keys(state.results).length;
-      progress.value = n;
-      status.textContent = `Completed ${n} of ${jobs.length} requests`;
+      drawBar('running', Object.keys(state.results).length, jobs.length, Date.now() - started);
       renderResults(output, state, phase);
     });
 
     running = false;
-    cancel.hidden = true;
-    progress.hidden = true;
     updateRun();
-    status.textContent = '';
+    // Cancel is about to be hidden: move the focus with it
+    const hadFocus = document.activeElement === cancel || document.activeElement === document.body;
     if (fatal) {
+      // back to the form, to fix the key or the list
       phase = null;
+      progress.hidden = true;
+      showForm(true);
       renderRunError(output, fatal);
+      if (hadFocus) start.focus({ preventScroll: true });
       return;
     }
     phase = controller.signal.aborted ? 'cancelled' : 'done';
+    drawBar(phase, Object.keys(state.results).length, jobs.length, Date.now() - started);
+    if (hadFocus) editPages.focus({ preventScroll: true });
     renderResults(output, state, phase);
   };
 

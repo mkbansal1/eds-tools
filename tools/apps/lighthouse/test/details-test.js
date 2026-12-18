@@ -1,5 +1,7 @@
 async (page) => {
   page.setDefaultTimeout(15000);
+  // after a run the form is folded into the run bar: Edit pages opens it again
+  const openForm = async () => { if (await page.isVisible('.run-bar .edit-btn')) await page.click('.run-bar .edit-btn'); };
   await page.setViewportSize({ width: 1280, height: 900 });
   // Google's answers: Lighthouse's own sample report (core/test/results/sample_v2.json from the
   // Lighthouse repository), served by the local preview from a scratch folder
@@ -94,9 +96,9 @@ async (page) => {
 
   // 1. EDS pages: one with field data, one with the site's only, one without
   const base = 'https://main--mysite--myorg.aem.live';
-  await page.fill('#lh-paste', [`${base}/with-field`, `${base}/origin-only`, `${base}/no-field`].join('\n'));
+  await openForm(); await page.fill('#lh-paste', [`${base}/with-field`, `${base}/origin-only`, `${base}/no-field`].join('\n'));
   await page.click('button:has-text("Run analysis")');
-  await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('.run-bar-progress').hidden, null, { timeout: 20000 });
   out.rowsClickable = await page.$$eval('.output tbody tr', (rs) => rs.map((r) => r.classList.contains('clickable')));
   await page.click('.output tbody tr:nth-child(1) .row-open');
   out.performance = await panel();
@@ -167,9 +169,9 @@ async (page) => {
   await page.keyboard.press('Escape');
 
   // 2. a pair: EDS first, Live on a tab
-  await page.fill('#lh-paste', `https://www.example.com/about,${base}/about`);
+  await openForm(); await page.fill('#lh-paste', `https://www.example.com/about,${base}/about`);
   await page.click('button:has-text("Run analysis")');
-  await page.waitForFunction(() => document.querySelector('.form progress').hidden && document.querySelector('.cmp-table'), null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('.run-bar-progress').hidden && document.querySelector('.cmp-table'), null, { timeout: 20000 });
   await page.click('.output tbody tr:nth-child(1) .row-open');
   out.pairEds = await panel();
   await page.click('#lh-details .lhx-page-tab:has-text("Live page")');
@@ -177,7 +179,40 @@ async (page) => {
   await page.screenshot({ path: '/tmp/playwright/lh-test/details-pair.png' });
   await page.keyboard.press('Escape');
 
-  // 3. phone width
+  // 3. both devices: the popup has a Mobile / Desktop switch; switching keeps the page and tab
+  await openForm(); await page.check('.check input[value=desktop]');
+  await page.click('button:has-text("Run analysis")');
+  await page.waitForFunction(() => document.querySelector('.run-bar-progress').hidden && document.querySelector('.cmp-table'), null, { timeout: 20000 });
+  await page.click('.output tbody tr:nth-child(1) .row-open');
+  const switches = () => page.evaluate(() => {
+    const d = document.querySelector('#lh-details');
+    const group = (sel) => [...d.querySelectorAll(`${sel} .lhx-page-tab`)].map((b) => `${b.textContent}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`);
+    return {
+      devices: group('.lhx-panel-devices'),
+      pages: group('.lhx-panel-pages:not(.lhx-panel-devices)'),
+      sub: d.querySelector('.lhx-panel-heading p')?.textContent,
+      tab: d.querySelector('.lhx-panel-tab[aria-selected="true"]')?.textContent,
+      psi: d.querySelector('.lhx-dialog-foot a')?.href,
+      activeBg: getComputedStyle(d.querySelector('.lhx-panel-devices .lhx-page-tab[aria-pressed="true"]')).backgroundColor,
+    };
+  });
+  out.bothOpen = await switches();
+  await page.click('#lh-details .lhx-panel-pages:not(.lhx-panel-devices) .lhx-page-tab:has-text("Live page")');
+  await page.click('#lh-details .lhx-panel-tab:has-text("SEO")');
+  await page.click('#lh-details .lhx-panel-devices .lhx-page-tab:has-text("Desktop")');
+  out.bothDesktop = await switches();
+  // the README's 5-details: Desktop, Live page, Performance, the first issue open
+  await page.click('#lh-details .lhx-panel-tab:has-text("Performance")');
+  await page.click('#lh-details .lhx-issue summary');
+  await page.waitForTimeout(300);
+  const dbox = await (await page.$('#lh-details')).boundingBox();
+  await page.screenshot({ path: '/tmp/playwright/lh-test/details-devices.png', clip: { x: dbox.x - 8, y: dbox.y - 8, width: dbox.width + 16, height: dbox.height + 16 } });
+  await page.keyboard.press('Escape');
+  // in the results, the page cell is a path with no ↗ link
+  out.noOpenLink = await page.evaluate(() => !document.querySelector('.output a[target=_blank]'));
+  await openForm(); await page.uncheck('.check input[value=desktop]');
+
+  // 4. phone width
   await page.setViewportSize({ width: 375, height: 800 });
   await page.click('.output tbody tr:nth-child(1) .row-open');
   await page.waitForTimeout(400);

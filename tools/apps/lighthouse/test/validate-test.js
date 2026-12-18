@@ -1,5 +1,7 @@
 async (page) => {
   page.setDefaultTimeout(15000);
+  // after a run the form is folded into the run bar: Edit pages opens it again
+  const openForm = async () => { if (await page.isVisible('.run-bar .edit-btn')) await page.click('.run-bar .edit-btn'); };
   await page.setViewportSize({ width: 1280, height: 900 });
   const KEY = 'AIza' + 'X'.repeat(35);
   await page.addInitScript(() => {
@@ -35,7 +37,7 @@ async (page) => {
     hint: document.querySelector('.run-hint').textContent,
     keyMsg: document.querySelector('.field-msg').textContent,
   }));
-  const paste = async (t) => { await page.fill('#lh-paste', t); return state(); };
+  const paste = async (t) => { await openForm(); await page.fill('#lh-paste', t); return state(); };
   out.initial = await state();
   out.pasteEds = await paste([
     'https://main--mysite--myorg.aem.live/',
@@ -57,12 +59,12 @@ async (page) => {
     'https://www.example.com/e,https://www.example.com/e',
   ].join('\n'));
   out.pasteNothingValid = await paste('https://www.example.com/\nhttps://main--mysite--myorg.aem.page/');
-  await page.fill('#lh-paste', 'https://main--mysite--myorg.aem.live/');
+  await openForm(); await page.fill('#lh-paste', 'https://main--mysite--myorg.aem.live/');
   out.keyOk = await state();
-  await page.uncheck('.check input[value=mobile]');
-  await page.uncheck('.check input[value=desktop]');
+  await openForm(); await page.uncheck('.check input[value=mobile]');
+  await openForm(); await page.uncheck('.check input[value=desktop]');
   out.noDevice = await state();
-  await page.check('.check input[value=desktop]');
+  await openForm(); await page.check('.check input[value=desktop]');
   out.oneDevice = await state();
   // CSV with blank lines and invalid rows: line numbers
   const up = async (name, text) => {
@@ -76,9 +78,9 @@ async (page) => {
   // fatal run errors
   const run = async (mode, list) => {
     await page.evaluate((m) => { window.__mode = m; window.__calls = 0; }, mode);
-    await page.fill('#lh-paste', list);
+    await openForm(); await page.fill('#lh-paste', list);
     await page.click('button:has-text("Run analysis")');
-    await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelector('.run-bar-progress').hidden, null, { timeout: 30000 });
     return page.evaluate(() => ({
       calls: window.__calls,
       error: document.querySelector('.run-error')?.innerText.replace(/\s+/g, ' ') || '',

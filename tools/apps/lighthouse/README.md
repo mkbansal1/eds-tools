@@ -8,7 +8,7 @@ and Desktop, and shows the four scores (Performance, Accessibility, Best Practic
 Core Web Vitals behind them. Give it a site's live pages next to their Edge Delivery Services
 (EDS) versions, and it shows how much each page improved.
 
-![Lighthouse Scores comparing five live pages with their EDS versions: the Mobile / Desktop switch, the "Mobile results" heading, four score tiles with the change, and one row per page with the EDS score, the live score and the change](screenshots/2-compare.png)
+![Lighthouse Scores comparing five live pages with their EDS versions: the folded form ("Compared 5 page pairs on Mobile & Desktop", Edit pages), the Mobile / Desktop switch, the "Mobile results" heading, four score tiles with the change, and one row per page with the EDS score, the live score and the change](screenshots/2-compare.png)
 
 ## Open it
 
@@ -34,9 +34,13 @@ You need:
    **(i)** next to **Pages** explains the formats.
 3. **Choose Mobile, Desktop or both** under the box (Mobile is ticked to start with; ticking
    Desktop doubles the requests and the time).
-4. **Click Run analysis** (under the devices). Each row of the results appears as soon as its pages are scored; one
-   loader says how many are finished, and the score tiles appear when the whole run is done.
-   **Cancel** stops the run and keeps the rows already finished.
+4. **Click Run analysis** (bottom right of the form). The form folds into a slim bar that
+   says what's running, for example "Analyzing 7 pages on Mobile & Desktop…", with how many
+   scores are done, about how long is left, and a progress bar. Each row of the results appears
+   as soon as its pages are scored; the score tiles appear when the whole run is done.
+   **Cancel** stops the run and keeps the rows already finished. When the run ends, the bar
+   says what was scored and how long it took; **Edit pages** opens the form again for the next
+   run.
 5. **Read the results.** They're headed with the device, for example **Mobile results** (a
    mid-range phone on a slow 4G connection) in indigo, or **Desktop results** in cyan. With both
    devices, switch between them next to **Results**. **Select a row** (its page name, or anywhere on
@@ -51,7 +55,7 @@ Each page takes about 13 seconds, two at a time: 30 pages on Mobile and Desktop 
 
 ![Step 1: set up your API key, with Save and continue and a link to get a key](screenshots/0-setup.png)
 
-![The form in one column: a list of pasted live and EDS pages, then Devices with Mobile ticked, then Run analysis; Settings at the top right](screenshots/1-form.png)
+![The form: a list of pasted live and EDS pages, then Devices with Mobile ticked on the left and Run analysis on the right; Settings at the top right](screenshots/1-form.png)
 
 ## Which lists work
 
@@ -148,7 +152,13 @@ Excel report adds it. New or low-traffic sites usually have none.
 ## A page's details
 
 Select a row to open its details in a popup (Esc, **Close** or a click outside closes it). For a
-live and EDS pair it opens on the **EDS page**, with the **Live page** on a second tab.
+live and EDS pair it opens on the **EDS page**, with the **Live page** on a second tab. When the
+run used both devices, a **Mobile / Desktop** switch at the top shows the other device's report
+without leaving the popup; it keeps the page and the tab you're on. The popup opens on the
+device the results show.
+
+The results table has no links that leave the tool: the page name opens its details, and the
+address in the popup's header opens the page itself.
 
 - **Scores** of the four categories, then tabs with the number of issues in each.
 - **Performance:**
@@ -177,7 +187,7 @@ explained instead of fixed: for example *Page is blocked from indexing* on aem.p
 which ask search engines not to index them. **Open in PageSpeed Insights** opens Google's full
 report for the page.
 
-![A page's details: the EDS and Live tabs, the category tabs with their issue counts, and an open issue with its explanation, the Edge Delivery Services next step and the files involved (addresses from Lighthouse's own test page)](screenshots/5-details.png)
+![A page's details on Desktop for the live page: the Mobile / Desktop switch, the EDS and Live tabs, the category tabs with their issue counts, and an open issue with its explanation, the Edge Delivery Services next step and the files involved (addresses from Lighthouse's own test page)](screenshots/5-details.png)
 
 ## The Excel report
 

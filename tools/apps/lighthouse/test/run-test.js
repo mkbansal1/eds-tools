@@ -1,5 +1,7 @@
 async (page) => {
   page.setDefaultTimeout(15000);
+  // after a run the form is folded into the run bar: Edit pages opens it again
+  const openForm = async () => { if (await page.isVisible('.run-bar .edit-btn')) await page.click('.run-bar .edit-btn'); };
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.addInitScript(() => {
     const real = window.fetch;
@@ -67,16 +69,16 @@ async (page) => {
   out.runBtnBg = await page.evaluate(() => getComputedStyle(document.querySelector('.form button.primary')).backgroundColor);
 
   // 1. Live vs EDS run with one failing live page
-  await page.fill('#lh-paste', [
+  await openForm(); await page.fill('#lh-paste', [
     'https://www.example.com/,https://main--mysite--myorg.aem.live/',
     'https://www.example.com/products,https://main--mysite--myorg.aem.live/products',
     'https://www.example.com/about,https://main--mysite--myorg.aem.live/about',
     'https://www.example.com/bad,https://main--mysite--myorg.aem.live/contact',
   ].join('\n'));
   // Mobile is ticked by default; these runs use both devices
-  await page.check('.check input[value=desktop]');
+  await openForm(); await page.check('.check input[value=desktop]');
   await page.click('button:has-text("Run analysis")');
-  await page.waitForFunction(() => document.querySelector('.output .tiles') && document.querySelector('.form progress').hidden, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('.output .tiles') && document.querySelector('.run-bar-progress').hidden, null, { timeout: 20000 });
   out.pairCalls = await page.evaluate(() => window.__calls.length);
   out.pairButtons = await page.$$eval('.output .actions button', (b) => b.map((x) => x.textContent));
   out.pairCallsPerUrl = await page.evaluate(() => { const c = {}; window.__calls.forEach((x) => { const u = x.split(' ')[1]; c[u] = (c[u] || 0) + 1; }); return Math.max(...Object.values(c)); });
@@ -100,17 +102,18 @@ async (page) => {
 
   // 4. Cancel mid-run; Retry must cover failed and skipped requests
   await page.evaluate(() => { window.__delay = 1500; window.__calls = []; });
-  await page.fill('#lh-paste', [1, 2, 3, 4, 5, 6].map((n) => `https://main--mysite--myorg.aem.live/p${n}`).join('\n'));
+  await openForm(); await page.fill('#lh-paste', [1, 2, 3, 4, 5, 6].map((n) => `https://main--mysite--myorg.aem.live/p${n}`).join('\n'));
   await page.click('button:has-text("Run analysis")');
   await page.waitForTimeout(500);
-  // editing the list during a run must not enable Run analysis
-  await page.fill('#lh-paste', 'https://main--mysite--myorg.aem.live/other');
-  out.runEnabledDuringRun = await page.isEnabled('button:has-text("Run analysis")');
+  // during a run the form is folded into the run bar, so the list can't change
+  out.duringRun = await page.evaluate(() => ({ formHidden: document.querySelector('.lhx .form').hidden, bar: document.querySelector('.run-bar').innerText.replace(/\s+/g, ' ') }));
   await page.waitForTimeout(1500);
   await page.click('button:has-text("Cancel")');
-  await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('.run-bar-progress').hidden, null, { timeout: 20000 });
   out.cancelRows = await page.$$eval('.output tbody tr td:last-child', (c) => c.map((x) => x.textContent));
   out.cancelNote = await page.textContent('.run-note');
+  out.afterRunBar = await page.evaluate(() => document.querySelector('.run-bar').innerText.replace(/\s+/g, ' '));
+  await page.click('.run-bar .edit-btn');
   out.runEnabledAfterRun = await page.isEnabled('button:has-text("Run analysis")');
 
   // 5. no retry button any more

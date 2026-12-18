@@ -109,6 +109,18 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
 2. **The list in the form vs the run's list:** the form's list (`input`) becomes the run's list
    (`state`) only when **Run analysis** is clicked. Editing the form during or after a run never
    changes the results. **Run analysis** stays disabled during a run.
+   - **The run bar** (`section.run-bar`, the owner's ask, Dec 2026: fold the form while it
+     runs): `execute` hides the form (`showForm(false)`) and shows the bar in its place, with
+     the focus moved to **Cancel**. `drawBar(stage, done, total, ms)` (`data-stage`): running,
+     "Analyzing 7 pages on Mobile & Desktop…" / "Comparing 5 page pairs…" (`runSubject`), "3 of
+     14 scores done · about 2 min left" (`timeLeft`: before 2 results it assumes 13 s per
+     request, 2 at a time; then the pace so far) and a `progress.run-bar-progress`; done,
+     "Scored / Compared …", "14 scores in 1 min 32 s" (`duration`); cancelled, "Cancelled: …",
+     "6 of 14 scores done in …". Cancel shows only while running; **Edit pages** (`.edit-btn`)
+     after, and takes the focus when the run ends; it opens the form again (`showForm(true)`)
+     and focuses the paste box. The text line is the only live region (`role="status"`) and
+     its icon the only spinner. An error that stops the run brings the form back (focus on
+     **Run analysis**) with the message under it.
 3. **Jobs:** one per unique URL and strategy, ordered URL by URL (a page's Mobile and Desktop run
    together).
 4. **Scheduling:** 2 requests in flight, at least 250 ms between request starts, 120 s timeout per
@@ -137,8 +149,9 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      with `prefers-reduced-motion`), not the redraws while results arrive.
    - A row shows once its pages are done for the device on screen (a pair: both pages), in the
      list's order. Before the first one: "The first results appear here in about 15 seconds."
-   - While running, **one loader** (`.summary-loader`, `role="status"`, a spinner that stays
-     still with `prefers-reduced-motion`): "Scoring 10 pages… 3 finished". The tiles appear only
+   - While running, a quiet placeholder for the summary (`.summary-loader`, a dashed circle,
+     not a live region: the run bar shows the progress): "The averages appear when the run
+     ends · Each row shows below as soon as its pages are scored." The tiles appear only
      when the run ends (averages over part of the list could mislead); they have no colour bar,
      only the number is coloured. **Download Excel** is disabled until then.
    - **No Status column** (the owner's choice): a failed row (`row-failed`) is red and has one
@@ -201,14 +214,24 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    - `openDetails(row)` builds the popup (`<dialog class="lhx-panel">`, centred, a fixed size so
      switching tabs doesn't make it jump: min(820px, 100vw − 32px) × min(860px, 100dvh − 48px),
      almost full screen on phones; `showModal()`,
-     `closedby="any"` with the Safari fallback): head (path, device, address), EDS / Live
-     tabs for pairs, the scores, category tabs with counts (`role="tab"`, sticky while the list
+     `closedby="any"` with the Safari fallback): head (path, device, address), then the
+     switches (`.lhx-panel-switches`, `switchGroup`): **Mobile / Desktop** (`.lhx-panel-devices`,
+     icon + `data-device`, the active one filled with the device colour) when the run had both
+     devices, and EDS / Live for pairs; the scores, category tabs with counts (`role="tab"`, sticky while the list
      scrolls), the tab's content, a footer with **Close** and **Open in PageSpeed Insights**.
      Lighthouse's markdown is rendered only as text, `[links](https://…)` and `` `code` ``.
-   - Rows: the page name is a button (`row-open`) and the whole row is clickable
-     (`tr.clickable`, clicks on links and buttons excepted). Rows with no scored page open the
-     error popup instead. `openDetails` takes an optional `failed(page)` that returns what to
-     show for a page that failed (else its error message).
+   - `openDetails({ title, devices, device, failed })`: `devices` is one entry per device the
+     run had (`detailDevices`: key, label, icon and its pages, each `{ label, url, rec }`),
+     left out when a page of it has no result yet; `device` is the one the results show, where
+     the popup opens. Switching device keeps the page (EDS / Live) and the category tab: the
+     owner asked for both devices in the popup, since the data is already there.
+   - Rows: the page name is a button (`row-open`, its full address as the tooltip) and the
+     whole row is clickable (`tr.clickable`, clicks on buttons excepted). The table has **no
+     links out** (the owner, Dec 2026: the ↗ looked like "opens a new window" next to a name
+     that opens the popup): the list shows the path and the host (`.page-host`); the address
+     is a link in the popup's header. Rows with no scored page open the error popup instead.
+     `failed(page, device)` returns what to show for a page that failed (`failedDetails`: the
+     error facts and what to do).
 10. **Excel:** on **Download Excel**, `scripts/excel.js` and ExcelJS load (the button shows
    "Preparing Excel…"); if that fails, a message says so and the button comes back.
 
@@ -276,20 +299,22 @@ storage, they last until the page is reloaded.
     empty box shows the format; the ready line under it;
   - **Devices** on one line (`.settings`: the label, then Mobile / Desktop in
     `fieldset.device-boxes`);
-  - **Run analysis** (`.run-line`; min 160px, Cancel beside it during a run) and the hint of
-    what's missing.
+  - Devices on the left and **Run analysis** on the right on one line (`.form-foot`; the
+    owner: Run at the bottom right of the box), with the hint of what's missing before the
+    button (`.run-line`; the button is min 160px). During and after a run the form folds into
+    the run bar (see the flow).
   The step 1 key field has a clear (×) button inside it, shown only when there is a key. The
   Settings key field has none (`keyField(id, { clearable: false, foot })`): under it, the note
   "Kept only in this browser tab…" on the left and **Remove key** as a link on the right
   (`.field-foot`, `button.link-btn`). The vitals option has a note: "Off: the table shows only
   the four scores. Either way, select a page in the results to see all its timings in its
   details."
-  Help lives in the (i) popups, not on the page. A 4px progress line. The status line shows only
+  Help lives in the (i) popups, not on the page. A 4px progress line in the run bar. The status line shows only
   during a run, after Cancel, or for a message (no "Done.", "Settings saved."). Results:
   "Results" and the device switch on the left and Download on the right on one line, then the
   device heading;
-  tiles 22px numbers; table rows 13px; the single-list table shows the address (with ↗ to open
-  it) and the scores, or the reason across them.
+  tiles 22px numbers; table rows 13px; the single-list table shows the path and host (no
+  link out) and the scores, or the reason across them.
   Body text 14px, small text 12px. Writing assistants (Grammarly) are switched off on the box.
 - **Form fields are plain HTML** styled like Experience Workspace's components (8px radius; pill
   buttons, accent `--s2-blue-900`). The nx2 components have no file upload or checkbox, and plain
@@ -372,17 +397,21 @@ storage, they last until the page is reloaded.
     without the bar; SEO 43 rated green with its tooltip, and its Change rated (+8, not red);
     no Status column; a failed row's reason and click;
   - results as they arrive (mocked pages at 0.3 s and 3 s): finished rows shown while the slow
-    one runs, in order; the loader, no tiles; Download disabled; each URL requested once per
+    one runs, in order; the quiet placeholder, no tiles, a single spinner (the run bar's) and
+    the focus on Cancel; Download disabled; each URL requested once per
     device, also `NOT_HTML` (no retries); after the run, the failed pair red with its reason
     (popup: sections) and the half-failed pair orange (details: the error and advice on the EDS
     tab, the scores on Live; focus back on the page name); Cancel keeps the finished rows;
+    the focus on **Edit pages** after the run and after Cancel;
   - a page's details (`test/details-test.js`): Google's answer is Lighthouse's own sample report
     (`core/test/results/sample_v2.json` of the Lighthouse repository, v13), served by the local
     preview from the git-excluded scratch folder `migration-work/lighthouse-fixtures/lhr-sample.json`
     (download it there first; it isn't in the repository): the panel opens from the page name and
     from a click on the row, scores, tab counts, lab metrics, LCP element and parts, shifts, long
     tasks, sorted issues with their tips and items, code in titles, field data for the page / the
-    site / none, the EDS and Live tabs of a pair, Esc and focus back, 375px;
+    site / none, the EDS and Live tabs of a pair; with both devices the Mobile / Desktop switch
+    (Desktop keeps the Live page and the SEO tab, the subtitle and the PageSpeed link say
+    Desktop, cyan when active); no link out in the table; Esc and focus back, 375px;
   - pages with an error status (mocked 200 answers): a 404 through `http-status-code` and
     `network-requests`, a 404 only in `runWarnings`, a `runtimeError` with "(Status code: 500)",
     a 503; all red with no scores and the right popup; a redirect 301 → 200 and a normal page
@@ -392,15 +421,19 @@ storage, they last until the page is reloaded.
   - **Download Excel** (the file downloads; with a broken `window.ExcelJS` the error message
     shows and the button comes back);
   - **Cancel** mid-run: the finished rows stay, the note says how many; no Retry button;
-  - editing the list during a run keeps **Run analysis** disabled;
+  - during a run the form is folded into the run bar ("Analyzing 6 pages on Mobile & Desktop…
+    0 of 12 scores done · about 1 min left"); after Cancel the bar says "Cancelled: …" and
+    **Edit pages** brings the form back with **Run analysis** enabled. Tests that change the
+    list after a run click **Edit pages** first (`openForm`);
   - in a frame (an iframe on a test page): `html.in-frame`, and the form works;
   - 375px wide: no sideways scrolling.
 - **Real run:** with a real key on public made-up or own pages, both strategies; open the Excel
   report and check its sheets.
 - **Screenshots** (`screenshots/`, in the README; `test/shots.js` makes 0, 1, 2, 3 and 6): the
   mocked API, made-up sites, 1280px wide: `0-setup` (step 1), `1-form` (pairs pasted),
-  `2-compare` (pairs results, both devices), `3-scores` (EDS-only results, Mobile), `4-help` (the
-  Adding pages popup), `5-details` (a page's details), `6-settings`. Keep each under about
+  `2-compare` (the run bar and the pairs results, both devices), `3-scores` (EDS-only results, Mobile), `4-help` (the
+  Adding pages popup), `5-details` (a page's details on Desktop, Live page, an issue open; saved by
+  `test/details-test.js` as `details-devices.png`), `6-settings`. Keep each under about
   120 KB.
 
 ## 9. Known limitations
@@ -425,7 +458,12 @@ download; help in (i) popups; input and key checks; no password field; each requ
 (no automatic retries, no Retry button); rows shown as they finish, tiles when the run ends; a
 page's details in a popup. Last round: the API key as step 1 and a Settings popup (key, Core Web
 Vitals columns); the device switch only when both ran; one loader; no Status column (the reason
-in the row, no (i)); SEO on aem.live rated without the noindex check.
+in the row, no (i)); SEO on aem.live rated without the noindex check. 18 Dec: the form in one
+column; device-labelled results (Mobile indigo, Desktop cyan, a fade on switch); one cell per
+score in the comparison; Settings' key field without × and Remove key as a link. Then: **Run
+analysis** at the bottom right of the form; the form folds into a run bar while it runs (what,
+how far, time left; Edit pages after); a Mobile / Desktop switch in the details popup when both
+ran; no links out of the results table (the ↗ is gone).
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the

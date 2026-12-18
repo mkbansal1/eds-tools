@@ -24,7 +24,8 @@ tests, screenshots, commit messages).
 | DA Marketplace listing | **Not submitted** (ask the owner first). Entry text in `tools/apps/lighthouse/NOTES.md`. |
 | Last reported issue | A 404 EDS page showed scores → fixed (page error statuses now fail the row). Waiting for the owner to re-run. |
 | Earlier feature (17 Dec) | **A page's details**: selecting a row opens a popup with Lighthouse's details and actionable next steps, including Edge Delivery Services tips (`scripts/details.js`). Tested with Lighthouse's sample report; not yet with a real run. |
-| Latest round (18 Dec) | Settings: no × in the key field, **Remove key** a link under it, clearer vitals note; form in one column; device-labelled results (colour, heading, fade); comparison table with one cell per score. All tests pass (mocks). |
+| Latest round (18 Dec, second) | **Run analysis** at the bottom right of the form; while running the form **folds into a run bar** ("Analyzing 7 pages on Mobile & Desktop…", scores done, time left, progress; Cancel; after the run "Compared … in 1 min 32 s" and **Edit pages**); the details popup has a **Mobile / Desktop** switch when both ran (keeps the page and tab); **no links out** of the results table (the ↗ is gone; the path opens the details, the address is linked in the popup header); one spinner only; focus kept on the bar. All tests pass (mocks). |
+| Round of 18 Dec | Settings: no × in the key field, **Remove key** a link under it, clearer vitals note; form in one column; device-labelled results (colour, heading, fade); comparison table with one cell per score. All tests pass (mocks). |
 | Round of 17 Dec | **Setup step and Settings; clearer results**: the key first (step 1), then the form; Settings (gear, top right) to change/remove the key and to show the Core Web Vitals columns (off by default); Mobile/Desktop switch only when both ran (else a label); one loader, tiles at the end, no colour bar; no Status column (the reason is in the row; no (i)); SEO on aem.live rated without the noindex check, also in the comparison. All tests pass (mocks). |
 | Context and tests | `notes.md` (this file), `tools/apps/lighthouse/test/` (the test scripts) and the `.eslintignore` / `.hlxignore` lines that ignore the test folder are committed on `mkbansal1-patch-1` (part of PR #2). |
 
@@ -126,8 +127,12 @@ Incorporated"), as `adobe-rnd/aem-apps` requires.
    repo). On each change the list is parsed and checked (§5.1); under the box: a green "N pages
    ready to score" / "N page pairs ready to compare" / "N live pages ready to score", and an
    orange box listing skipped lines ("Line 3: EDS address must use .aem.live, not .aem.page.").
-3. **Right column:** Mobile / Desktop, **Run analysis** (disabled until a valid page + a device;
-   the note under it says what's missing). **Settings** (gear, top right) is a popup: the key
+3. **Under the box:** Mobile / Desktop on the left, **Run analysis** at the bottom right
+   (disabled until a valid page + a device; the note before it says what's missing). On Run
+   the form **folds into a run bar**: "Analyzing 7 pages on Mobile & Desktop…", "3 of 14 scores
+   done · about 2 min left", a progress line, **Cancel**; at the end "Compared 5 page pairs on
+   Mobile & Desktop · 20 scores in 1 min 32 s" and **Edit pages** (opens the form again). An
+   error that stops the run brings the form back. **Settings** (gear, top right) is a popup: the key
    (masked, no ×, checked as typed, §5.2; **Remove key**, a link under the field → back to
    step 1) and "Show the Core
    Web Vitals (LCP, CLS, TBT, FCP, Speed Index) in the results table" (off by default). Save
@@ -136,8 +141,8 @@ Incorporated"), as `adobe-rnd/aem-apps` requires.
    **each sent once** (§5.4). Errors that affect every page stop the run (§5.5).
 5. **Results as they arrive:** after every answer the results area is redrawn: "Results" with a
    Mobile/Desktop switch (icons; only when both ran, else a label with the device), Download
-   Excel (disabled during the run), **one loader** ("Scoring 10 pages… 3 finished") in place of
-   the tiles, and the table with **only finished rows**, in list order. No Status column. A
+   Excel (disabled during the run), a quiet placeholder ("The averages appear when the run
+   ends") in place of the tiles (the run bar is the only spinner), and the table with **only finished rows**, in list order. No Status column. A
    failed row is red with its reason across the score cells ("404 · Page not found — select the
    row for details"); a half-failed pair is orange with the reason under the page name.
 6. **End:** tiles show averages (no colour bar; the number is coloured); SEO note if aem.live
@@ -148,7 +153,9 @@ Incorporated"), as `adobe-rnd/aem-apps` requires.
    Performance shows lab metrics, the LCP element and its time split, layout-shift elements,
    long tasks and "What to improve"; each issue opens to Lighthouse's explanation, an "On Edge
    Delivery Services" next step and the affected files/elements; pairs open on EDS with a Live
-   tab; **Open in PageSpeed Insights** in the footer.
+   tab; with both devices a **Mobile / Desktop** switch (keeps the page and tab); **Open in
+   PageSpeed Insights** in the footer. The table has no links out: the page's address is linked
+   in the popup header.
 8. **Excel:** `scripts/excel.js` + ExcelJS load on click; a styled workbook downloads
    (`<list name>_lighthouse_results.xlsx`).
 
@@ -277,15 +284,16 @@ documented error formats; verified with mocks only.)
   fields keep working if da.live scripts fail). No Google Fonts.
 - Thin and compact (the owner's choice): 24px heading + one-line intro, Settings pill at the
   right; step 1 card (max 600px) until a key is saved; then one form card in **one column**
-  (Pages, then Devices on one line, then Run analysis).
+  (Pages, then Devices on the left and Run analysis on the right of one line); while running
+  and after, the form is folded into a slim run bar.
 - Help in **(i) popups** (modal `<dialog>` + `showModal()`, `closedby="any"` with a Safari click
   fallback; one builder `makeDialog`): "Adding pages" (two labelled examples with 2 rows each,
   never wrapped; CSV columns table; "Before you run"; footer **Download sample CSV**) and
   "Google PageSpeed Insights API key" (3 steps, quota, "Keep it secure"; footer **Get an API
   key**). Invoker Commands not used (need Safari 26.2 / a third-party polyfill).
 - Results: "Results" + device switch/label + Download on one line, 22px tile numbers (no top
-  colour bar), 13px dense single-line rows, one spinner loader while running (still with
-  `prefers-reduced-motion`), red/orange rows with the reason in the row (no (i)).
+  colour bar), 13px dense single-line rows (path + muted host, no ↗), one spinner (the run
+  bar's; still with `prefers-reduced-motion`), red/orange rows with the reason in the row (no (i)).
 - Mobile: no sideways scrolling at 375px; tables scroll inside their frame; popups scroll.
 
 ---
@@ -325,6 +333,10 @@ documented error formats; verified with mocks only.)
 | Device switch | Switching must look different (owner): **device-labelled results** (owner's choice): a bigger switch filled with the device's colour, a "Mobile results" / "Desktop results" heading with the icon and how Google tests it (Mobile indigo, Desktop cyan), a short fade on switch. |
 | Comparison table | Too much data (owner): **one cell per score** (owner's choice): the EDS score large, "Live N" and the change under it; 4 score columns instead of 12. |
 | Add-on | `modern-web-guidance` kept on (asked again 18 Dec). |
+| Run button | At the **bottom right** of the form, on the Devices line (owner, 18 Dec). |
+| While running | The form **folds into a run bar** (owner's idea, agent's design): what runs, scores done, time left, progress, Cancel; after: what was scored, how long, **Edit pages**. |
+| Details devices | With both devices, the popup has a **Mobile / Desktop** switch (owner, 18 Dec); it keeps the page and the tab. |
+| Links in the table | **Removed** (owner asked "do we need this link?"): the ↗ suggested a new window; the address is linked in the popup header. |
 
 ### Notable problems found and fixed along the way
 
@@ -351,14 +363,14 @@ key, no quota). Dummy key: `'AIza' + 'X'.repeat(35)`.
 | Script | Checks |
 |---|---|
 | `flow-test.js` | Step 1 (messages, save, Enter, reload keeps the key), the "Mobile results" heading and the loader, tiles without the bar, SEO 43 rated green with its tooltip, no Status/vitals columns, the failed row's reason and click, Settings (key, vitals toggle, bad key refused, no ×, Remove key link), the pairs switch (Desktop in cyan, the fade), one cell per score, the SEO change rated (+8, not red), Remove key. |
-| `run-test.js` | Live vs EDS run with a failing page, Excel download and its error message, editing during a run, Cancel, no retry button, one call per URL and device. |
+| `run-test.js` | Live vs EDS run with a failing page, Excel download and its error message, the form folded into the run bar during a run (its text), Cancel ("Cancelled: …", Edit pages), no retry button, one call per URL and device. |
 | `input-test.js` | Paste rules, sample download/upload, CSV uploads (.xlsx refused, semicolons, quotes), Grammarly attribute, both help popups (the key's from step 1; modal, Esc, backdrop, ×, focus back). |
 | `validate-test.js` | EDS rule cases, pair layouts, CSV line numbers, live-only CSV, key messages, run hint, run-stopping errors (bad key, referrer, API disabled). |
-| `stream-test.js` | Rows as they arrive (fast and slow pages), the loader, Download disabled, no retries, red/orange rows (reason in the row), the half-failed pair's details (error on the EDS tab, scores on Live), the failed pair's popup, Cancel. |
+| `stream-test.js` | Rows as they arrive (fast and slow pages), the placeholder and a single spinner, focus on Cancel then Edit pages, Download disabled, no retries, red/orange rows (reason in the row), the half-failed pair's details (error on the EDS tab, scores on Live), the failed pair's popup, Cancel. |
 | `status-test.js` | 404 via `http-status-code`/`network-requests`, 404 via run warning, `runtimeError` with status 500, 503 → failed; redirect and normal page scored. |
-| `details-test.js` | The details panel on Lighthouse's sample report (download `https://raw.githubusercontent.com/GoogleChrome/lighthouse/main/core/test/results/sample_v2.json` to `migration-work/lighthouse-fixtures/lhr-sample.json` first; that folder is excluded from git). |
+| `details-test.js` | The details panel, the popup's Mobile / Desktop switch (keeps the page and tab) and no links out of the table, on Lighthouse's sample report (download `https://raw.githubusercontent.com/GoogleChrome/lighthouse/main/core/test/results/sample_v2.json` to `migration-work/lighthouse-fixtures/lhr-sample.json` first; that folder is excluded from git). |
 | `grow-test.js` | The Pages box grows 4 → 12 lines, and the no-`field-sizing` fallback. |
-| `shots.js` | Makes the README screenshots 0-setup, 1-form, 2-compare (both devices: the switch), 3-scores (one device: the label) and 6-settings in `/tmp/playwright/lh-shots` (copy them into `screenshots/`; 4-help and 5-details are taken by hand from the open popups). Every test except `flow-test`/`input-test`/`shots` saves the dummy key in step 1 if it's shown. |
+| `shots.js` | Makes the README screenshots 0-setup, 1-form, 2-compare (both devices: the switch), 3-scores (one device: the label) and 6-settings in `/tmp/playwright/lh-shots` (copy them into `screenshots/`; 5-details is `details-test`'s `details-devices.png`; 4-help is taken by hand). Tests that change the list after a run click **Edit pages** first (`openForm`). Every test except `flow-test`/`input-test`/`shots` saves the dummy key in step 1 if it's shown. |
 
 Run: start the local preview (`npx -y @adobe/aem-cli up`), copy a script to `/tmp/playwright/`,
 call `browser_run_code_unsafe` with `filename`, read the JSON result, close the browser.
@@ -402,7 +414,13 @@ call `browser_run_code_unsafe` with `filename`, read the JSON result, close the 
 3. Owner confirms the Pages box works in a normal window.
 4. Test in Experience Workspace (`?ref=mkbansal1-patch-1`).
 5. Merge PR #2 (owner).
-6. Optionally: DA Marketplace row (Title *Lighthouse Scores*, Category *Extension*, Type *App*,
+6. Ideas the owner may pick (suggested 18 Dec, not built): keep the last results across a
+   reload (sessionStorage); sort and filter the table (worst first, failed only); run each page
+   2–3 times and show the median (Lighthouse scores vary ±5–10); discover pages from the site's
+   `query-index.json` or sitemap; score targets (for example Performance ≥ 90) highlighted;
+   CSV export next to Excel; compare against the production domain once it's live (no noindex
+   effect); a short history of runs to compare before/after a fix.
+7. Optionally: DA Marketplace row (Title *Lighthouse Scores*, Category *Extension*, Type *App*,
    Status *Early Access*, Doc Url the README, Try Url the da.live address, Logo `icon.svg`) and
    add the app to `https://da.live/apps#/adobe-rnd/aem-apps` — **ask first**.
 

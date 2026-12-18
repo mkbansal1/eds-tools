@@ -1,5 +1,7 @@
 async (page) => {
   page.setDefaultTimeout(15000);
+  // after a run the form is folded into the run bar: Edit pages opens it again
+  const openForm = async () => { if (await page.isVisible('.run-bar .edit-btn')) await page.click('.run-bar .edit-btn'); };
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.addInitScript(() => {
     const real = window.fetch;
@@ -79,25 +81,28 @@ async (page) => {
     'https://www.example.com/blog,https://main--mysite--myorg.aem.live/blog',
     'https://www.example.com/contact,https://main--mysite--myorg.aem.live/contact',
   ].join('\n');
-  await page.fill('#lh-paste', pairs);
+  await openForm(); await page.fill('#lh-paste', pairs);
   await page.evaluate(() => document.activeElement.blur());
   const form = await page.$('.lhx .form');
   const fb = await form.boundingBox();
   await page.screenshot({ path: `${dir}/1-form.png`, clip: { x: 0, y: 0, width: 1280, height: Math.ceil(fb.y + fb.height + 32) } });
   // both devices: the results have a Mobile / Desktop switch
-  await page.check('.check input[value=desktop]');
+  await openForm(); await page.check('.check input[value=desktop]');
   await page.click('button:has-text("Run analysis")');
-  await page.waitForFunction(() => document.querySelector('.output .tiles') && document.querySelector('.form progress').hidden, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('.output .tiles') && document.querySelector('.run-bar-progress').hidden, null, { timeout: 20000 });
+  // from the run bar (the folded form) to the end of the results
   const clipOut = async () => {
+    const bar = await (await page.$('.lhx .run-bar')).boundingBox();
     const b = await (await page.$('.lhx .output')).boundingBox();
-    return { x: 0, y: Math.max(0, b.y - 16), width: 1280, height: Math.ceil(b.height + 32) };
+    const y = Math.max(0, bar.y - 16);
+    return { x: 0, y, width: 1280, height: Math.ceil(b.y + b.height + 16 - y) };
   };
   await page.screenshot({ path: `${dir}/2-compare.png`, clip: await clipOut(), fullPage: true });
   // one device: no switch; the results are headed "Mobile results"
-  await page.uncheck('.check input[value=desktop]');
-  await page.fill('#lh-paste', ['', 'products', 'about', 'blog', 'contact', 'news'].map((p) => `https://main--mysite--myorg.aem.live/${p}`).join('\n'));
+  await openForm(); await page.uncheck('.check input[value=desktop]');
+  await openForm(); await page.fill('#lh-paste', ['', 'products', 'about', 'blog', 'contact', 'news'].map((p) => `https://main--mysite--myorg.aem.live/${p}`).join('\n'));
   await page.click('button:has-text("Run analysis")');
-  await page.waitForFunction(() => document.querySelector('.tile-label')?.textContent.startsWith('Avg') && document.querySelector('.form progress').hidden, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('.tile-label')?.textContent.startsWith('Avg') && document.querySelector('.run-bar-progress').hidden, null, { timeout: 20000 });
   await page.screenshot({ path: `${dir}/3-scores.png`, clip: await clipOut(), fullPage: true });
   // Settings: the API key and the Core Web Vitals columns
   await page.click('.settings-btn');

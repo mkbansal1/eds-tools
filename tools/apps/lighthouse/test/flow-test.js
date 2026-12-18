@@ -1,5 +1,7 @@
 async (page) => {
   page.setDefaultTimeout(15000);
+  // after a run the form is folded into the run bar: Edit pages opens it again
+  const openForm = async () => { if (await page.isVisible('.run-bar .edit-btn')) await page.click('.run-bar .edit-btn'); };
   await page.setViewportSize({ width: 1280, height: 900 });
   const KEY = 'AIza' + 'X'.repeat(35);
   await page.addInitScript(() => {
@@ -64,7 +66,7 @@ async (page) => {
 
   // 2. one device: a label, no switch; one loader while running; tiles without a bar
   const base = 'https://main--mysite--myorg.aem.live';
-  await page.fill('#lh-paste', [`${base}/`, `${base}/slow`, `${base}/missing`].join('\n'));
+  await openForm(); await page.fill('#lh-paste', [`${base}/`, `${base}/slow`, `${base}/missing`].join('\n'));
   await page.evaluate(() => { window.__delay = 900; });
   await page.click('button:has-text("Run analysis")');
   await page.waitForSelector('.summary-loader', { timeout: 5000 });
@@ -74,7 +76,7 @@ async (page) => {
     deviceHeading: document.querySelector('.device-heading')?.textContent,
     switch: document.querySelectorAll('.device-tab').length,
   }));
-  await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('.run-bar-progress').hidden, null, { timeout: 20000 });
   out.done = await page.evaluate(() => {
     const tile = document.querySelector('.tiles .tile');
     const cs = getComputedStyle(tile);
@@ -115,10 +117,10 @@ async (page) => {
 
   // 4. both devices: a switch with icons
   await page.evaluate(() => { window.__delay = 50; });
-  await page.check('.check input[value=desktop]');
-  await page.fill('#lh-paste', `https://www.example.com/,${base}/\nhttps://www.example.com/x,${base}/missing`);
+  await openForm(); await page.check('.check input[value=desktop]');
+  await openForm(); await page.fill('#lh-paste', `https://www.example.com/,${base}/\nhttps://www.example.com/x,${base}/missing`);
   await page.click('button:has-text("Run analysis")');
-  await page.waitForFunction(() => document.querySelector('.form progress').hidden && document.querySelector('.cmp-table'), null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('.run-bar-progress').hidden && document.querySelector('.cmp-table'), null, { timeout: 20000 });
   out.pairs = await page.evaluate(() => ({
     switch: [...document.querySelectorAll('.device-tab')].map((b) => `${b.textContent}:${b.getAttribute('aria-pressed')}:${!!b.querySelector('svg')}`),
     headers: [...document.querySelectorAll('.cmp-table thead th')].map((th) => th.textContent),
