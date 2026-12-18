@@ -395,7 +395,8 @@ storage, they last until the page is reloaded.
 ## 8. Testing
 
 - **Lint:** `npm run lint`.
-- **Mocked API:** in a Playwright script, `page.addInitScript` replaces `window.fetch` for
+- **Mocked API:** the test scripts aren't in the repository (the owner's choice). In a
+  Playwright script, `page.addInitScript` replaces `window.fetch` for
   `https://www.googleapis.com/pagespeedonline/…` with generated PageSpeed answers (scores,
   audits, `is-crawlable`), a delay, and an HTTP 400 for chosen URLs. Check:
   - pasting: comma pairs (with a space after the comma), a header line, single addresses with
@@ -415,7 +416,7 @@ storage, they last until the page is reloaded.
     an invalid line, a fully quoted CRLF file;
   - the popups: open as modal, focus inside, closed by Esc (focus back on the (i)), by a click
     outside and by Close; on a phone they fit and scroll;
-  - step 1 and Settings (`test/flow-test.js`): the key's messages, Save and Enter, a reload
+  - step 1 and Settings: the key's messages, Save and Enter, a reload
     keeps the key, Settings filled in, the vitals option adds the columns, a bad key refused,
     no × in its key field and Remove key a link, Remove key back to step 1; one device: the
     "Mobile results" heading and the loader; both: the switch, Desktop in cyan with the fade;
@@ -429,7 +430,7 @@ storage, they last until the page is reloaded.
     (popup: sections) and the half-failed pair orange (details: the error and advice on the EDS
     tab, the scores on Live; focus back on the page name); Cancel keeps the finished rows;
     the focus on **Edit pages** after the run and after Cancel;
-  - a page's details (`test/details-test.js`): Google's answer is Lighthouse's own sample report
+  - a page's details: Google's answer is Lighthouse's own sample report
     (`core/test/results/sample_v2.json` of the Lighthouse repository, v13), served by the local
     preview from the git-excluded scratch folder `migration-work/lighthouse-fixtures/lhr-sample.json`
     (download it there first; it isn't in the repository): the panel opens from the page name and
@@ -451,7 +452,7 @@ storage, they last until the page is reloaded.
     0 of 12 scores done · about 1 min left"); after Cancel the bar says "Cancelled: …" and
     **Edit pages** brings the form back with **Run analysis** enabled. Tests that change the
     list after a run click **Edit pages** first (`openForm`);
-  - sorting and filtering, and a reload (`test/sort-test.js`, a mocked pairs run on both
+  - sorting and filtering, and a reload (a mocked pairs run on both
     devices): Performance worst first / best first / list order (`aria-sort`, the next
     action as the tooltip), the page name Z to A, failed rows last; the chips' counts and
     rows (Below 90, EDS worse than Live, Not fully scored, also from the note's Show them);
@@ -463,11 +464,11 @@ storage, they last until the page is reloaded.
   - 375px wide: no sideways scrolling.
 - **Real run:** with a real key on public made-up or own pages, both strategies; open the Excel
   report and check its sheets.
-- **Screenshots** (`screenshots/`, in the README; `test/shots.js` makes 0, 1, 2, 3 and 6): the
+- **Screenshots** (`screenshots/`, in the README): the
   mocked API, made-up sites, 1280px wide: `0-setup` (step 1), `1-form` (pairs pasted),
   `2-compare` (the run bar and the pairs results, both devices), `3-scores` (EDS-only results, Mobile), `4-help` (the
-  Adding pages popup), `5-details` (a page's details on Desktop, Live page, an issue open; saved by
-  `test/details-test.js` as `details-devices.png`), `6-settings`. Keep each under about
+  Adding pages popup), `5-details` (a page's details on Desktop, Live page, an issue open),
+  `6-settings`. Keep each under about
   120 KB.
 
 ## 9. Known limitations
