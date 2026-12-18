@@ -8,7 +8,7 @@ and Desktop, and shows the four scores (Performance, Accessibility, Best Practic
 Core Web Vitals behind them. Give it a site's live pages next to their Edge Delivery Services
 (EDS) versions, and it shows how much each page improved.
 
-![Lighthouse Scores comparing five live pages with their EDS versions: the Mobile / Desktop switch, four score tiles with the change, and a table per page](screenshots/2-compare.png)
+![Lighthouse Scores comparing five live pages with their EDS versions: the Mobile / Desktop switch, the "Mobile results" heading, four score tiles with the change, and one row per page with the EDS score, the live score and the change](screenshots/2-compare.png)
 
 ## Open it
 
@@ -32,13 +32,14 @@ You need:
    (**Download sample** gives you a file to start from). Under the box the page says what's
    ready, for example "5 page pairs ready to compare", and how many lines it skipped. The
    **(i)** next to **Pages** explains the formats.
-3. **Choose Mobile, Desktop or both** (Mobile is ticked to start with; ticking Desktop doubles the
-   requests and the time).
-4. **Click Run analysis.** Each row of the results appears as soon as its pages are scored; one
+3. **Choose Mobile, Desktop or both** under the box (Mobile is ticked to start with; ticking
+   Desktop doubles the requests and the time).
+4. **Click Run analysis** (under the devices). Each row of the results appears as soon as its pages are scored; one
    loader says how many are finished, and the score tiles appear when the whole run is done.
    **Cancel** stops the run and keeps the rows already finished.
-5. **Read the results.** With both devices, switch between **Mobile** and **Desktop** next to
-   **Results**; with one, its name is shown there. **Select a row** (its page name, or anywhere on
+5. **Read the results.** They're headed with the device, for example **Mobile results** (a
+   mid-range phone on a slow 4G connection) in indigo, or **Desktop results** in cyan. With both
+   devices, switch between them next to **Results**. **Select a row** (its page name, or anywhere on
    it) for the page's details: what to improve, with next steps (see
    [A page's details](#a-pages-details)). A row that couldn't be scored is red and says why in
    place of its scores, for example "404 · Page not found": select it for the details and what
@@ -50,7 +51,7 @@ Each page takes about 13 seconds, two at a time: 30 pages on Mobile and Desktop 
 
 ![Step 1: set up your API key, with Save and continue and a link to get a key](screenshots/0-setup.png)
 
-![The form: a list of pasted live and EDS pages, Mobile ticked, and Settings at the top right](screenshots/1-form.png)
+![The form in one column: a list of pasted live and EDS pages, then Devices with Mobile ticked, then Run analysis; Settings at the top right](screenshots/1-form.png)
 
 ## Which lists work
 
@@ -116,9 +117,10 @@ page is too busy to respond; 0 is best), FCP (when anything first appears) and S
 
 - Each tile shows the live average, the EDS average, the change in percent, and how many pages
   got better, worse or stayed the same.
-- In the table, **Change** is EDS minus live: green means the EDS page is better, red worse, grey
-  about the same (within 2 points for scores and 5% for timings, which is normal run-to-run
-  noise).
+- In the table, each score is one cell: the **EDS score** large, and under it the **live score**
+  and the **change** (EDS minus live). Green means the EDS page is better, red worse, grey about
+  the same (within 2 points for scores and 5% for timings, which is normal run-to-run noise).
+  A page that couldn't be scored shows a dash.
 - A page that answers with an error status (for example **404 Not Found**) counts as failed:
   Lighthouse would otherwise score the site's "not found" page, which says nothing about the
   real page.
@@ -141,7 +143,7 @@ Excel report adds it. New or low-traffic sites usually have none.
 
 ![Scores for six EDS pages on Mobile: four tiles with the averages, the SEO note, and the table](screenshots/3-scores.png)
 
-![Settings: the API key, Remove the key, and Show the Core Web Vitals in the results table](screenshots/6-settings.png)
+![Settings: the API key with Remove key under it, and Show the Core Web Vitals as columns in the results table](screenshots/6-settings.png)
 
 ## A page's details
 
@@ -198,8 +200,8 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 
 - The tool asks for the key first and keeps it only in this browser tab (gone when you close
   it); it is sent only to Google. It is shown as dots and can't be copied back out.
-- **Settings** (top right) shows the key: change it there, or **Remove the key** to go back to
-  the first step.
+- **Settings** (top right) shows the key: change it there, or select **Remove key** (under the
+  field) to go back to the first step.
 - Like any key used in a browser, it can be seen in the browser's developer tools. So:
   - restrict it to the **PageSpeed Insights API** in Google Cloud (API restriction);
   - where you can, also restrict it to the sites the tool is opened from (website restriction);

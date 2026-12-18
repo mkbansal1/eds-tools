@@ -71,7 +71,7 @@ async (page) => {
   out.running = await page.evaluate(() => ({
     loader: document.querySelector('.summary-loader')?.innerText.replace(/\s+/g, ' '),
     tiles: document.querySelectorAll('.tiles').length,
-    deviceOnly: document.querySelector('.device-only')?.textContent,
+    deviceHeading: document.querySelector('.device-heading')?.textContent,
     switch: document.querySelectorAll('.device-tab').length,
   }));
   await page.waitForFunction(() => document.querySelector('.form progress').hidden, null, { timeout: 20000 });
@@ -121,20 +121,37 @@ async (page) => {
   await page.waitForFunction(() => document.querySelector('.form progress').hidden && document.querySelector('.cmp-table'), null, { timeout: 20000 });
   out.pairs = await page.evaluate(() => ({
     switch: [...document.querySelectorAll('.device-tab')].map((b) => `${b.textContent}:${b.getAttribute('aria-pressed')}:${!!b.querySelector('svg')}`),
-    headers: [...document.querySelectorAll('.cmp-table thead tr:first-child th')].map((th) => th.textContent),
+    headers: [...document.querySelectorAll('.cmp-table thead th')].map((th) => th.textContent),
     rows: [...document.querySelectorAll('.cmp-table tbody tr')].map((r) => `${r.className}|${r.innerText.replace(/\s+/g, ' ').slice(0, 90)}`),
-    edsSeo: (() => { const b = document.querySelector('.cmp-table tbody tr:first-child td:nth-child(12) .lhx-badge'); return b ? `${b.className}|${b.textContent}` : ''; })(),
+    edsSeo: (() => { const b = document.querySelector('.cmp-table tbody tr:first-child td:nth-child(5) .lhx-badge'); return b ? `${b.className}|${b.textContent}` : ''; })(),
+    // one cell per score: the EDS score, then "Live N" and the change
+    seoCell: document.querySelector('.cmp-table tbody tr:first-child td:nth-child(5)')?.innerText.replace(/\s+/g, ' '),
+    partialCells: [...document.querySelectorAll('.cmp-table tbody tr.row-partial td.score-cell')].map((td) => td.innerText.replace(/\s+/g, ' ')),
+    view: document.querySelector('.device-view')?.className,
     // SEO 92 → 43, compared without the noindex check: 92 → 100, +8, not red
-    seoChange: (() => { const c = document.querySelector('.cmp-table tbody tr:first-child td:nth-child(13) .chip'); return c ? `${c.className}|${c.textContent}|${c.title.slice(0, 50)}` : ''; })(),
+    seoChange: (() => { const c = document.querySelector('.cmp-table tbody tr:first-child td:nth-child(5) .chip'); return c ? `${c.className}|${c.textContent}|${c.title.slice(0, 50)}` : ''; })(),
     seoTile: [...document.querySelectorAll('.tiles .tile')].pop()?.innerText.replace(/\s+/g, ' '),
   }));
   await page.click('.device-tab:has-text("Desktop")');
-  out.switched = await page.evaluate(() => [...document.querySelectorAll('.device-tab')].map((b) => `${b.textContent}:${b.getAttribute('aria-pressed')}`));
-  await page.screenshot({ path: '/tmp/playwright/lh-test/flow-pairs.png' });
+  out.switched = await page.evaluate(() => ({
+    tabs: [...document.querySelectorAll('.device-tab')].map((b) => `${b.textContent}:${b.getAttribute('aria-pressed')}:${getComputedStyle(b).backgroundColor}`),
+    heading: document.querySelector('.device-heading').textContent,
+    headingBg: getComputedStyle(document.querySelector('.device-heading')).backgroundColor,
+    view: document.querySelector('.device-view').className,
+    fade: getComputedStyle(document.querySelector('.device-view')).animationName,
+  }));
+  await page.waitForTimeout(400);
+  out.afterFade = await page.evaluate(() => getComputedStyle(document.querySelector('.device-view')).opacity);
+  await page.screenshot({ path: '/tmp/playwright/lh-test/flow-pairs.png', fullPage: true });
 
-  // 5. Remove the key: back to step 1
+  // 5. Settings: no × in its key field; Remove key is a link under it. Remove the key: step 1
   await page.click('.settings-btn');
-  await page.click('#lh-settings button:has-text("Remove the key")');
+  out.settingsKeyField = await page.evaluate(() => {
+    const d = document.querySelector('#lh-settings');
+    const rm = [...d.querySelectorAll('button')].find((b) => b.textContent === 'Remove key');
+    return { clear: d.querySelectorAll('.key-clear').length, remove: rm?.className, foot: d.querySelector('.field-foot')?.innerText.replace(/\s+/g, ' ') };
+  });
+  await page.click('#lh-settings button:has-text("Remove key")');
   out.removed = { setup: await vis('.setup'), form: await vis('.lhx .form'), settingsBtn: await vis('.settings-btn'), stored: await page.evaluate(() => sessionStorage.getItem('lh-key')) };
   out.errors = errors;
   return out;

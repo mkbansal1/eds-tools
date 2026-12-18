@@ -24,7 +24,8 @@ tests, screenshots, commit messages).
 | DA Marketplace listing | **Not submitted** (ask the owner first). Entry text in `tools/apps/lighthouse/NOTES.md`. |
 | Last reported issue | A 404 EDS page showed scores → fixed (page error statuses now fail the row). Waiting for the owner to re-run. |
 | Earlier feature (17 Dec) | **A page's details**: selecting a row opens a popup with Lighthouse's details and actionable next steps, including Edge Delivery Services tips (`scripts/details.js`). Tested with Lighthouse's sample report; not yet with a real run. |
-| Last round (17 Dec) | **Setup step and Settings; clearer results**: the key first (step 1), then the form; Settings (gear, top right) to change/remove the key and to show the Core Web Vitals columns (off by default); Mobile/Desktop switch only when both ran (else a label); one loader, tiles at the end, no colour bar; no Status column (the reason is in the row; no (i)); SEO on aem.live rated without the noindex check, also in the comparison. All tests pass (mocks). |
+| Latest round (18 Dec) | Settings: no × in the key field, **Remove key** a link under it, clearer vitals note; form in one column; device-labelled results (colour, heading, fade); comparison table with one cell per score. All tests pass (mocks). |
+| Round of 17 Dec | **Setup step and Settings; clearer results**: the key first (step 1), then the form; Settings (gear, top right) to change/remove the key and to show the Core Web Vitals columns (off by default); Mobile/Desktop switch only when both ran (else a label); one loader, tiles at the end, no colour bar; no Status column (the reason is in the row; no (i)); SEO on aem.live rated without the noindex check, also in the comparison. All tests pass (mocks). |
 | Context and tests | `notes.md` (this file), `tools/apps/lighthouse/test/` (the test scripts) and the `.eslintignore` / `.hlxignore` lines that ignore the test folder are committed on `mkbansal1-patch-1` (part of PR #2). |
 
 ---
@@ -127,7 +128,8 @@ Incorporated"), as `adobe-rnd/aem-apps` requires.
    orange box listing skipped lines ("Line 3: EDS address must use .aem.live, not .aem.page.").
 3. **Right column:** Mobile / Desktop, **Run analysis** (disabled until a valid page + a device;
    the note under it says what's missing). **Settings** (gear, top right) is a popup: the key
-   (masked, ×, checked as typed, §5.2; **Remove the key** → back to step 1) and "Show the Core
+   (masked, no ×, checked as typed, §5.2; **Remove key**, a link under the field → back to
+   step 1) and "Show the Core
    Web Vitals (LCP, CLS, TBT, FCP, Speed Index) in the results table" (off by default). Save
    checks the key and redraws the results.
 4. **Run:** jobs = unique URL × device, URL by URL. 2 in flight, ≥ 250 ms apart, 120 s timeout,
@@ -274,8 +276,8 @@ documented error formats; verified with mocks only.)
   `color-scheme: light`. Plain HTML fields styled like nx2 (nx2 has no file input/checkbox; plain
   fields keep working if da.live scripts fail). No Google Fonts.
 - Thin and compact (the owner's choice): 24px heading + one-line intro, Settings pill at the
-  right; step 1 card (max 600px) until a key is saved; then one form card in two columns (Pages
-  left; devices, full-width Run right; stacks < 900px).
+  right; step 1 card (max 600px) until a key is saved; then one form card in **one column**
+  (Pages, then Devices on one line, then Run analysis).
 - Help in **(i) popups** (modal `<dialog>` + `showModal()`, `closedby="any"` with a Safari click
   fallback; one builder `makeDialog`): "Adding pages" (two labelled examples with 2 rows each,
   never wrapped; CSV columns table; "Before you run"; footer **Download sample CSV**) and
@@ -307,7 +309,7 @@ documented error formats; verified with mocks only.)
 | 404 pages | A page with an error status fails (no scores). |
 | Status line | No "Done."; status only during a run / after Cancel / for messages. |
 | Hint text | "One address per line" removed (the example text shows it). |
-| Clear key | × inside the key field (step 1 and Settings). |
+| Clear key | × inside the step 1 key field; **none in Settings**, where **Remove key** is a link under the field's bottom right (owner, 18 Dec). |
 | Add-on | `modern-web-guidance` enabled locally (asked twice to disable; kept on). |
 | Devices | Mobile ticked by default, Desktop not (owner, 17 Dec). |
 | Issue layout | Each issue: What it means / Found on this page (table with Lighthouse's column names) / How to fix (EDS step + Lighthouse's guide); expected issues (no indexing on aem.live) grey, last, not counted (owner found the raw rows hard to understand). |
@@ -319,6 +321,10 @@ documented error formats; verified with mocks only.)
 | Status column | Removed: the **reason is in the row** (owner's choice); select the row for the details. |
 | Failed rows | No (i): the colour shows it; the page name is a button (keyboard) and the row opens the error. |
 | SEO on aem.live | **Rate without the noindex check** (owner's choice): real score shown, coloured by the rating, tooltip; the comparison change uses the rating too (agent's call, to be consistent; Excel stays raw). |
+| Form layout | **One column** (owner, 18 Dec): Pages, then Devices on one line, then Run analysis. |
+| Device switch | Switching must look different (owner): **device-labelled results** (owner's choice): a bigger switch filled with the device's colour, a "Mobile results" / "Desktop results" heading with the icon and how Google tests it (Mobile indigo, Desktop cyan), a short fade on switch. |
+| Comparison table | Too much data (owner): **one cell per score** (owner's choice): the EDS score large, "Live N" and the change under it; 4 score columns instead of 12. |
+| Add-on | `modern-web-guidance` kept on (asked again 18 Dec). |
 
 ### Notable problems found and fixed along the way
 
@@ -344,7 +350,7 @@ key, no quota). Dummy key: `'AIza' + 'X'.repeat(35)`.
 
 | Script | Checks |
 |---|---|
-| `flow-test.js` | Step 1 (messages, save, Enter, reload keeps the key), one-device label and the loader, tiles without the bar, SEO 43 rated green with its tooltip, no Status/vitals columns, the failed row's reason and click, Settings (key, vitals toggle, bad key refused), the pairs switch, the SEO change rated (+8, not red), Remove the key. |
+| `flow-test.js` | Step 1 (messages, save, Enter, reload keeps the key), the "Mobile results" heading and the loader, tiles without the bar, SEO 43 rated green with its tooltip, no Status/vitals columns, the failed row's reason and click, Settings (key, vitals toggle, bad key refused, no ×, Remove key link), the pairs switch (Desktop in cyan, the fade), one cell per score, the SEO change rated (+8, not red), Remove key. |
 | `run-test.js` | Live vs EDS run with a failing page, Excel download and its error message, editing during a run, Cancel, no retry button, one call per URL and device. |
 | `input-test.js` | Paste rules, sample download/upload, CSV uploads (.xlsx refused, semicolons, quotes), Grammarly attribute, both help popups (the key's from step 1; modal, Esc, backdrop, ×, focus back). |
 | `validate-test.js` | EDS rule cases, pair layouts, CSV line numbers, live-only CSV, key messages, run hint, run-stopping errors (bad key, referrer, API disabled). |

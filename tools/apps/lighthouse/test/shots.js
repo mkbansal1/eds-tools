@@ -93,7 +93,7 @@ async (page) => {
     return { x: 0, y: Math.max(0, b.y - 16), width: 1280, height: Math.ceil(b.height + 32) };
   };
   await page.screenshot({ path: `${dir}/2-compare.png`, clip: await clipOut(), fullPage: true });
-  // one device: a label instead of the switch
+  // one device: no switch; the results are headed "Mobile results"
   await page.uncheck('.check input[value=desktop]');
   await page.fill('#lh-paste', ['', 'products', 'about', 'blog', 'contact', 'news'].map((p) => `https://main--mysite--myorg.aem.live/${p}`).join('\n'));
   await page.click('button:has-text("Run analysis")');

@@ -697,6 +697,25 @@ function vitalCell(c, key) {
   return td;
 }
 
+// A pair's score: the EDS score large; under it the live score and the change. A page that
+// couldn't be scored shows a dash.
+function scoreCell(c, rating, d) {
+  const td = el('td', 'score-cell');
+  const eds = typeof c.eds === 'number'
+    ? badge(c.eds, rating.eds) : el('span', 'lhx-badge none', '–');
+  eds.classList.add('big');
+  const vs = el('span', 'score-vs');
+  vs.append(el('span', 'vs-live', `Live ${typeof c.live === 'number' ? c.live : '–'}`));
+  if (d.diff !== null) {
+    const chip = el('span', `chip ${d.verdict}`, signed(d.diff));
+    chip.title = d.live !== c.live || d.eds !== c.eds
+      ? RATED_TIP : `EDS ${d.verdict === 'same' ? 'about the same as' : `${d.verdict} than`} Live`;
+    vs.append(chip);
+  }
+  td.append(eds, vs);
+  return td;
+}
+
 // A pair's failed page(s), in words, for its row.
 const pairReason = (r) => [['Live', r.liveResult], ['EDS', r.edsResult]]
   .filter(([, rec]) => rec?.status !== 'ok')
@@ -711,17 +730,18 @@ function drawPairs(tableWrap, rows, opts) {
     if (colSpan) e.colSpan = colSpan;
     return e;
   };
+  // one column per score: the EDS score, with the live score and the change under it
   const top = el('tr');
-  const sub = el('tr');
-  top.append(th('Page', 2));
+  top.append(th('Page', 0, 0, 'page-head'));
   SCORE_KEYS.forEach(([, name]) => {
-    top.append(th(name, 0, 3, 'group'));
-    ['Live', 'EDS', 'Change'].forEach((c) => sub.append(th(c)));
+    const h = th('', 0, 0, 'score-head');
+    h.append(el('span', 'score-head-name', name), el('span', 'score-head-sub', 'EDS · vs Live'));
+    top.append(h);
   });
-  if (opts.vitals) METRIC_KEYS.forEach(([, name]) => top.append(th(name, 2)));
+  if (opts.vitals) METRIC_KEYS.forEach(([, name]) => top.append(th(name)));
   const thead = el('thead');
-  thead.append(top, sub);
-  const cells = SCORE_KEYS.length * 3 + (opts.vitals ? METRIC_KEYS.length : 0);
+  thead.append(top);
+  const cells = SCORE_KEYS.length + (opts.vitals ? METRIC_KEYS.length : 0);
 
   const body = el('tbody');
   rows.forEach((r) => {
@@ -737,18 +757,7 @@ function drawPairs(tableWrap, rows, opts) {
       reason.colSpan = cells;
       tr.append(reason);
     } else {
-      r.scores.forEach((c, i) => {
-        const live = el('td');
-        live.append(badge(c.live, r.ratings[i].live));
-        const eds = el('td');
-        eds.append(badge(c.eds, r.ratings[i].eds));
-        const d = r.changes[i];
-        const chip = el('span', `chip ${d.verdict}`, d.diff === null ? 'n/a' : signed(d.diff));
-        if (d.live !== c.live || d.eds !== c.eds) chip.title = RATED_TIP;
-        const change = el('td');
-        change.append(chip);
-        tr.append(live, eds, change);
-      });
+      r.scores.forEach((c, i) => tr.append(scoreCell(c, r.ratings[i], r.changes[i])));
       if (opts.vitals) r.vitals.forEach((c, i) => tr.append(vitalCell(c, METRIC_KEYS[i][0])));
     }
     body.append(tr);
@@ -964,6 +973,12 @@ const DEVICE_ICON = {
   desktop: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.2"/><path d="M5.5 14h5M8 11v3" stroke-linecap="round"/></svg>',
 };
 
+// how PageSpeed Insights tests each device
+const DEVICE_CONTEXT = {
+  mobile: 'A mid-range phone on a slow 4G connection',
+  desktop: 'A desktop screen on a fast, wired connection',
+};
+
 function deviceLabel(s, tag = 'span', cls = 'device') {
   const e = el(tag, cls);
   const icon = el('span', 'device-icon');
@@ -1048,8 +1063,8 @@ function renderResults(container, state, phase) {
   const pairs = state.mode === 'pairs';
   const vitals = Boolean(state.settings?.vitals);
 
-  // the device: a switch when both were run, a label when only one
-  let devices;
+  // the device: a switch when both were run; the results below are headed with the device
+  let devices = null;
   if (state.strategies.length > 1) {
     devices = el('div', 'devices');
     devices.setAttribute('role', 'group');
@@ -1058,18 +1073,20 @@ function renderResults(container, state, phase) {
       const btn = deviceLabel(s, 'button', 'device-tab');
       btn.type = 'button';
       btn.dataset.focusKey = `tab-${s}`;
+      btn.dataset.device = s;
       btn.setAttribute('aria-pressed', String(s === active));
       btn.addEventListener('click', () => {
+        if (state.active === s || (!state.active && s === active)) return;
         state.active = s;
+        state.switched = true;
         renderResults(container, state, phase);
       });
       devices.append(btn);
     });
-  } else {
-    devices = deviceLabel(active, 'span', 'device-only');
   }
   const heading = el('div', 'results-head');
-  heading.append(el('h2', 'results-title', 'Results'), devices);
+  heading.append(el('h2', 'results-title', 'Results'));
+  if (devices) heading.append(devices);
 
   const actions = el('div', 'actions');
   const dlError = el('p', 'error');
@@ -1099,6 +1116,17 @@ function renderResults(container, state, phase) {
   toolbar.append(heading, actions);
   container.append(toolbar, dlError);
 
+  // everything below is for one device: headed with it, in its colour; it fades in on a switch
+  const view = el('section', `device-view ${active}${state.switched ? ' switched' : ''}`);
+  state.switched = false;
+  view.setAttribute('aria-labelledby', 'lh-device-heading');
+  const deviceHead = deviceLabel(active, 'h3', 'device-heading');
+  deviceHead.id = 'lh-device-heading';
+  deviceHead.lastChild.textContent = `${DEVICE[active]} results`;
+  deviceHead.append(el('span', 'device-context', DEVICE_CONTEXT[active]));
+  view.append(deviceHead);
+  container.append(view);
+
   // the rows of this device that are finished (Cancel leaves some without a result),
   // in the list's order
   const comparison = pairs ? buildComparison(state, get) : null;
@@ -1118,12 +1146,12 @@ function renderResults(container, state, phase) {
       el('strong', 'loader-title', `Scoring ${state.pairs.length} ${unit}… ${done.length} finished`),
       el('span', '', 'The averages appear when the run ends; each row shows as soon as it\'s ready.'),
     );
-    container.append(loader);
+    view.append(loader);
   } else {
     const tiles = el('div', 'tiles');
     if (pairs) comparison.strategies[active].stats.forEach((st) => tiles.append(pairTile(st)));
     else listTiles(tiles, state, active);
-    container.append(tiles);
+    view.append(tiles);
   }
 
   const failedRows = done.filter(({ p, i }) => (pairs
@@ -1132,13 +1160,13 @@ function renderResults(container, state, phase) {
   let note = '';
   if (phase === 'cancelled') note = `Cancelled: ${done.length} of ${state.pairs.length} ${unit} finished.`;
   if (!running && failedRows) note += `${note ? ' ' : ''}${failedRows} row${failedRows === 1 ? '' : 's'} couldn't be fully scored: select a row for the reason.`;
-  if (note) container.append(el('p', 'run-note', note));
+  if (note) view.append(el('p', 'run-note', note));
   if (!running) {
     const seo = seoNote(state, get, true);
-    if (seo) container.append(el('p', 'seo-note', seo));
+    if (seo) view.append(el('p', 'seo-note', seo));
   }
   if (pairs && done.length) {
-    container.append(el('p', 'legend', `Change = EDS minus Live. Green: EDS is better. Red: EDS is worse. Grey: within noise (2 points${vitals ? ' for scores, 5% for timings' : ''}).${vitals ? ' Timings show Live → EDS.' : ''}`));
+    view.append(el('p', 'legend', `Each score shows the EDS page's score, with the live page's score and the change (EDS minus Live) under it. Green: EDS is better. Red: EDS is worse. Grey: within noise (2 points${vitals ? ' for scores, 5% for timings' : ''}).${vitals ? ' Timings show Live → EDS.' : ''}`));
   }
 
   const tableWrap = el('div', 'table-wrap');
@@ -1190,7 +1218,7 @@ function renderResults(container, state, phase) {
       },
     });
   }
-  container.append(tableWrap);
+  view.append(tableWrap);
   tableWrap.scrollLeft = prevScroll;
   if (focusKey) container.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
 }
@@ -1407,8 +1435,9 @@ function init(block) {
     return b;
   };
 
-  // A key field: the key shown as dots, × to clear it, and what's wrong with it under it.
-  const keyField = (id) => {
+  // A key field: the key shown as dots, × to clear it (unless `clearable` is false), what's
+  // wrong with it under it, and `foot` nodes on a line below (text left, actions right).
+  const keyField = (id, { clearable = true, foot = [] } = {}) => {
     const wrap = el('div', 'key-field');
     const head = el('div', 'field-head');
     const label = el('label', '', 'Google PageSpeed Insights API key');
@@ -1438,7 +1467,7 @@ function init(block) {
     input.setAttribute('aria-describedby', msg.id);
     const value = () => input.value.trim();
     const sync = (always = false) => {
-      clear.hidden = !input.value;
+      clear.hidden = !clearable || !input.value;
       const problem = value() || always ? checkApiKey(value()) : '';
       msg.textContent = problem;
       input.setAttribute('aria-invalid', String(Boolean(problem)));
@@ -1450,8 +1479,15 @@ function init(block) {
       sync();
       input.focus();
     });
-    box.append(input, clear);
+    if (clearable) box.append(input, clear);
+    else box.append(input);
+    box.classList.toggle('no-clear', !clearable);
     wrap.append(head, box, msg);
+    if (foot.length) {
+      const row = el('div', 'field-foot');
+      row.append(...foot);
+      wrap.append(row);
+    }
     sync();
     return {
       wrap, input, value, sync,
@@ -1478,12 +1514,12 @@ function init(block) {
     setupActions,
   );
 
-  // Step 2 (right column): the devices and Run
+  // Step 2, under the Pages box: the devices, then Run
   const settings = el('div', 'settings');
   const devicesHead = el('div', 'field-head');
   devicesHead.append(el('span', 'field-label', 'Devices'));
 
-  const strat = el('fieldset');
+  const strat = el('fieldset', 'device-boxes');
   strat.append(el('legend', 'visually-hidden', 'Devices'));
   const boxes = ['mobile', 'desktop'].map((s) => {
     const l = el('label', 'check');
@@ -1505,7 +1541,9 @@ function init(block) {
   const runRow = el('div', 'run-row');
   runRow.append(start, cancel);
   const runHint = el('p', 'run-hint');
-  settings.append(devicesHead, strat, runRow, runHint);
+  settings.append(devicesHead, strat);
+  const runLine = el('div', 'run-line');
+  runLine.append(runRow, runHint);
 
   const progress = el('progress');
   progress.hidden = true;
@@ -1513,7 +1551,7 @@ function init(block) {
   status.setAttribute('aria-live', 'polite');
   const output = el('div', 'output');
 
-  form.append(pages, settings, progress, status);
+  form.append(pages, settings, runLine, progress, status);
   const main = el('div', 'main');
   main.append(form, output);
   block.append(setup, main);
@@ -1522,16 +1560,19 @@ function init(block) {
   state.settings = loadSettings();
   let phase = null;
   const settingsDialog = makeDialog('lh-settings');
-  const settingsKey = keyField('lh-settings-key');
-  const removeKey = el('button', 'lhx-btn', 'Remove the key');
+  const removeKey = el('button', 'link-btn', 'Remove key');
   removeKey.type = 'button';
+  const settingsKey = keyField('lh-settings-key', {
+    clearable: false,
+    foot: [el('span', 'field-note', 'Kept only in this browser tab, and sent only to Google.'), removeKey],
+  });
   const vitalsBox = el('input');
   vitalsBox.type = 'checkbox';
   vitalsBox.className = 'lhx-check-box';
   vitalsBox.id = 'lh-settings-vitals';
   const vitalsLabel = el('label', 'lhx-check');
   vitalsLabel.htmlFor = vitalsBox.id;
-  vitalsLabel.append(vitalsBox, el('span', '', 'Show the Core Web Vitals (LCP, CLS, TBT, FCP, Speed Index) in the results table'));
+  vitalsLabel.append(vitalsBox, el('span', '', 'Show the Core Web Vitals (LCP, CLS, TBT, FCP, Speed Index) as columns in the results table'));
   const saveSettings = el('button', 'lhx-btn primary', 'Save');
   saveSettings.type = 'button';
   settingsDialog.fill({
@@ -1539,8 +1580,12 @@ function init(block) {
     summary: 'Your API key, and what the results table shows.',
     icon: 'settings',
     body: [
-      section('API key', settingsKey.wrap, para('Kept only in this browser tab, and sent only to Google.'), removeKey),
-      section('Results table', vitalsLabel, para('The page details always show them: select a row.')),
+      section('API key', settingsKey.wrap),
+      section(
+        'Results table',
+        vitalsLabel,
+        el('p', 'lhx-check-note', 'Off: the table shows only the four scores. Either way, select a page in the results to see all its timings in its details.'),
+      ),
     ],
     action: saveSettings,
   });

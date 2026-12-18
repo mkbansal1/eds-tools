@@ -125,9 +125,16 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
 6. **Results as they arrive** (`renderResults(container, state, phase)`, phase `running`,
    `done` or `cancelled`): `runAll` writes each result into `state.results` and the view is
    drawn again after each one (the table's sideways scroll and the focused control are kept).
-   - The header: "Results", then the device: a switch (`.devices`, `button.device-tab` with an
-     icon and `aria-pressed`) when both were run, a label (`.device-only`) when only one (the
-     owner: no tabs for one device); **Download Excel** on the right.
+   - The header: "Results", then a switch (`.devices`, `button.device-tab` with an icon,
+     `aria-pressed` and `data-device`) only when both devices were run (the owner: no tabs for
+     one device); **Download Excel** on the right.
+   - Below it, everything is for one device, in `section.device-view.<device>` (the owner:
+     switching looked like nothing happened): `h3.device-heading` "Mobile results · A mid-range
+     phone on a slow 4G connection" (`DEVICE_CONTEXT`), tinted in the device's colour
+     (`--device-bg/-ink/-solid`: Mobile indigo, Desktop cyan; the active switch button is filled
+     with it), then the loader or tiles, the notes and the table. A switch sets
+     `state.switched`, so only that redraw gets the `.switched` fade (`lhx-fade`, 0.25 s; none
+     with `prefers-reduced-motion`), not the redraws while results arrive.
    - A row shows once its pages are done for the device on screen (a pair: both pages), in the
      list's order. Before the first one: "The first results appear here in about 15 seconds."
    - While running, **one loader** (`.summary-loader`, `role="status"`, a spinner that stays
@@ -145,7 +152,13 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      page**. A half-failed pair opens the details, whose failed page's tab shows the same facts
      and advice (`row.failed`). After the run, the note says how many rows couldn't be fully
      scored.
-   - **Timings columns** (LCP, CLS, TBT, FCP, Speed Index) only with Settings' `vitals` on.
+   - **The Live vs EDS table** (`drawPairs`; the owner: 12 score columns were too much): one
+     column per score (header: the name and "EDS · vs Live"); each cell (`scoreCell`) shows the
+     EDS score as a large badge (`.lhx-badge.big`; "–" when the page wasn't scored) and under it
+     "Live 55" and the change chip (from `row.changes`, so SEO is compared without the noindex
+     check; tooltip). The legend says how to read it.
+   - **Timings columns** (LCP, CLS, TBT, FCP, Speed Index) only with Settings' `vitals` on
+     (pairs: "Live → EDS").
    - **Cancel** keeps the finished rows: "Cancelled: 2 of 6 pages finished."
 7. **Pages that answer with an error status** (`pageProblem`, after a 404 page came back with
    scores): Lighthouse scores whatever page it gets, also a "not found" page, and PageSpeed
@@ -256,18 +269,25 @@ storage, they last until the page is reloaded.
   `color-scheme: light`. Light only, as Experience Workspace is.
 - **Thin and compact** (Dec 2026, the owner's choice): a 24px heading and a one-line intro, the
   **Settings** pill on the right of the heading; step 1 is a card (max 600px) with the key; then
-  the form is one card in two columns:
-  - left, **Pages**: label and (i), with **Download sample** and **Upload CSV** on the right; a
-    box that starts at 4 lines and grows with the list up to 12, then scrolls
-    (`field-sizing: content`; elsewhere, such as Firefox, a few lines of script set its
-    height); the example text in the empty box shows the format; the ready line under it;
-  - right (280px, a divider on its left), **Devices** (Mobile / Desktop) and **Run analysis**
-    filling the column (Cancel beside it during a run). The key field (step 1 and Settings) has
-    a clear (×) button inside it, shown only when there is a key;
-  - below 900px the columns stack.
+  the form is one card in **one column** (the owner's choice, Dec 2026):
+  - **Pages**: label and (i), with **Download sample** and **Upload CSV** on the right; a box that
+    starts at 4 lines and grows with the list up to 12, then scrolls (`field-sizing: content`;
+    elsewhere, such as Firefox, a few lines of script set its height); the example text in the
+    empty box shows the format; the ready line under it;
+  - **Devices** on one line (`.settings`: the label, then Mobile / Desktop in
+    `fieldset.device-boxes`);
+  - **Run analysis** (`.run-line`; min 160px, Cancel beside it during a run) and the hint of
+    what's missing.
+  The step 1 key field has a clear (×) button inside it, shown only when there is a key. The
+  Settings key field has none (`keyField(id, { clearable: false, foot })`): under it, the note
+  "Kept only in this browser tab…" on the left and **Remove key** as a link on the right
+  (`.field-foot`, `button.link-btn`). The vitals option has a note: "Off: the table shows only
+  the four scores. Either way, select a page in the results to see all its timings in its
+  details."
   Help lives in the (i) popups, not on the page. A 4px progress line. The status line shows only
   during a run, after Cancel, or for a message (no "Done.", "Settings saved."). Results:
-  "Results" and the device switch or label on the left and Download on the right on one line;
+  "Results" and the device switch on the left and Download on the right on one line, then the
+  device heading;
   tiles 22px numbers; table rows 13px; the single-list table shows the address (with ↗ to open
   it) and the scores, or the reason across them.
   Body text 14px, small text 12px. Writing assistants (Grammarly) are switched off on the box.
@@ -346,7 +366,9 @@ storage, they last until the page is reloaded.
     outside and by Close; on a phone they fit and scroll;
   - step 1 and Settings (`test/flow-test.js`): the key's messages, Save and Enter, a reload
     keeps the key, Settings filled in, the vitals option adds the columns, a bad key refused,
-    Remove the key back to step 1; one device: a label and the loader; both: the switch; tiles
+    no × in its key field and Remove key a link, Remove key back to step 1; one device: the
+    "Mobile results" heading and the loader; both: the switch, Desktop in cyan with the fade;
+    one cell per score ("43 Live 92 +8", a half-failed pair "– Live 55"); tiles
     without the bar; SEO 43 rated green with its tooltip, and its Change rated (+8, not red);
     no Status column; a failed row's reason and click;
   - results as they arrive (mocked pages at 0.3 s and 3 s): finished rows shown while the slow

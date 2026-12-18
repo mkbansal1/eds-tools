@@ -91,28 +91,41 @@ a { color: var(--s2-blue-900); }
   gap: 20px;
 }
 
-/* the form: one thin card; Pages on the left, the key, devices and Run on the right */
+/* the form: one thin card in one column; Pages, then the devices, then Run */
 .lhx .form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: 8px 24px;
-  align-items: start;
-  padding: 12px 16px;
+  gap: 12px;
+  padding: 12px 16px 16px;
   border: 1px solid var(--s2-gray-200);
   border-radius: 12px;
   background: var(--s2-gray-25);
 }
 
-.lhx .pages,
-.lhx .settings {
+.lhx .pages {
   display: grid;
   gap: 8px;
   min-width: 0;
 }
 
+/* the devices on one line: their label, then the boxes */
 .lhx .settings {
-  padding-left: 24px;
-  border-left: 1px solid var(--s2-gray-200);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.lhx .device-boxes {
+  display: flex;
+  gap: 16px;
+}
+
+/* Run analysis (Cancel beside it during a run), then what's missing */
+.lhx .run-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
 }
 
 .lhx .field-head,
@@ -363,8 +376,8 @@ a { color: var(--s2-blue-900); }
   color: var(--s2-gray-1000);
 }
 
-/* Run analysis fills the right column; Cancel sits beside it during a run */
-.lhx .run-row > :first-child { flex: 1; }
+/* Run analysis keeps a comfortable width */
+.lhx .run-row > :first-child { min-width: 160px; }
 
 /* a thin progress line */
 .lhx progress {
@@ -408,7 +421,7 @@ a { color: var(--s2-blue-900); }
 
 .lhx .actions { flex-wrap: wrap; }
 
-/* Results, and the device: a switch with icons when both were run, a label when one */
+/* Results, and the device switch (with icons) when both were run */
 .lhx .results-head {
   display: flex;
   gap: 12px;
@@ -431,37 +444,93 @@ a { color: var(--s2-blue-900); }
 }
 
 .lhx .device,
-.lhx .device-tab,
-.lhx .device-only {
+.lhx .device-tab {
   display: inline-flex;
   gap: 6px;
   align-items: center;
 }
 
+/* each device has its colour: Mobile indigo, Desktop cyan */
+.lhx .mobile,
+.lhx [data-device="mobile"] {
+  --device-bg: var(--s2-indigo-100);
+  --device-ink: var(--s2-indigo-1100);
+  --device-solid: var(--s2-indigo-900);
+}
+
+.lhx .desktop,
+.lhx [data-device="desktop"] {
+  --device-bg: var(--s2-cyan-100);
+  --device-ink: var(--s2-cyan-1100);
+  --device-solid: var(--s2-cyan-900);
+}
+
 .lhx .devices .device-tab {
-  min-height: 30px;
-  padding: 4px 14px;
-  border-radius: 15px;
+  min-height: 34px;
+  padding: 4px 16px;
+  border-radius: 17px;
   background: transparent;
   color: var(--s2-gray-700);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .lhx .devices .device-tab[aria-pressed="true"],
 .lhx .devices .device-tab[aria-pressed="true"]:hover {
-  background: var(--s2-gray-25);
-  color: var(--s2-gray-1000);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
+  background: var(--device-solid);
+  color: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
 }
 
-.lhx .device-only {
-  padding: 3px 12px;
-  border-radius: 14px;
-  background: var(--s2-gray-100);
-  color: var(--s2-gray-800);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 18px;
+/* the results of one device: a heading in its colour, then the tiles, notes and table */
+.lhx .device-view {
+  display: grid;
+  gap: 12px;
+}
+
+.lhx .device-view.switched { animation: lhx-fade 0.25s ease-out; }
+
+@keyframes lhx-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lhx .device-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--device-bg);
+  color: var(--device-ink);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 20px;
+}
+
+.lhx .device-heading .device-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.lhx .device-context {
+  color: var(--device-ink);
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.lhx .device-context::before {
+  content: "·";
+  margin-right: 8px;
 }
 
 .device-icon {
@@ -592,7 +661,43 @@ a { color: var(--s2-blue-900); }
 .lhx .cmp-table th,
 .lhx .cmp-table td { text-align: center; }
 
-.lhx .cmp-table th.group { border-bottom: 1px solid var(--s2-gray-300); }
+.lhx .cmp-table .page-head { text-align: left; }
+
+/* a score column: its name, and what the cell shows */
+.lhx .score-head-name,
+.lhx .score-head-sub { display: block; }
+
+.lhx .score-head-sub {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* a score cell: the EDS score large, the live score and the change under it */
+.lhx .cmp-table td.score-cell { padding: 8px 10px; }
+
+.lhx .score-cell .lhx-badge.big {
+  display: block;
+  width: max-content;
+  min-width: 3rem;
+  margin: 0 auto 4px;
+  border-radius: 12px;
+  font-size: 15px;
+  line-height: 24px;
+}
+
+.lhx .lhx-badge.none { color: var(--muted); }
+
+.lhx .score-vs {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lhx .score-vs .chip { min-width: 0; }
 
 .lhx .cmp-table td.page-cell,
 .lhx .cmp-table td.status-cell {
@@ -1039,7 +1144,8 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lhx .summary-loader .spinner { animation: none; }
+  .lhx .summary-loader .spinner,
+  .lhx .device-view.switched { animation: none; }
 }
 
 .lhx .waiting {
@@ -1862,6 +1968,41 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 
 .lhx-dialog .lhx-section > .lhx-btn { justify-self: start; }
 
+/* under the key field: a note on the left, Remove key on the right */
+.lhx-dialog .field-foot {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx-dialog .field-note,
+.lhx-dialog .lhx-check-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx-dialog .lhx-check-note { margin: 0 0 0 24px; }
+
+.lhx-dialog .link-btn {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--s2-blue-900);
+  font: 700 12px/16px var(--font);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.lhx-dialog .link-btn:hover { color: var(--s2-blue-1000); }
+
+.lhx-dialog .key-field .no-clear input { padding-right: 10px; }
+
 .lhx-check {
   display: flex;
   gap: 8px;
@@ -1881,6 +2022,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 
 .lhx-dialog .key-field .key-input input:focus-visible,
 .lhx-dialog .key-clear:focus-visible,
+.lhx-dialog .link-btn:focus-visible,
 .lhx-dialog .info-btn:focus-visible,
 .lhx-check-box:focus-visible {
   outline: 2px solid var(--s2-blue-900);
@@ -1891,15 +2033,6 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   .lhx .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
-@media (width < 900px) {
-  .lhx .form { grid-template-columns: minmax(0, 1fr); }
-
-  .lhx .settings {
-    padding: 12px 0 0;
-    border-top: 1px solid var(--s2-gray-200);
-    border-left: 0;
-  }
-}
 
 @media (width < 600px) {
   .app { width: calc(100% - 32px); }
