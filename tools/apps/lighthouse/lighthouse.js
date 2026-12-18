@@ -537,6 +537,34 @@ function badge(value, rating = value) {
   return b;
 }
 
+// Score targets (Settings, 90 unless changed): a score under its target is marked in the table,
+// counted in the tiles and shown by the Below target filter. SEO is compared without the
+// aem.live noindex check, as for its colour.
+const DEFAULT_TARGET = 90;
+const validTarget = (t) => Number.isInteger(t) && t >= 0 && t <= 100;
+const targetsOf = (settings) => Object.fromEntries(SCORE_KEYS.map(([k]) => {
+  const t = settings?.targets?.[k];
+  return [k, validTarget(t) ? t : DEFAULT_TARGET];
+}));
+const belowTarget = (rating, target) => typeof rating === 'number' && rating < target;
+const targetsText = (targets) => SCORE_KEYS.map(([k, n]) => `${n} ${targets[k]}`).join(', ');
+
+// Marks a score badge that is under its target.
+function markTarget(b, rating, target) {
+  if (!belowTarget(rating, target)) return b;
+  b.classList.add('miss');
+  b.title = [b.title, `Below your target of ${target}`].filter(Boolean).join('. ');
+  b.append(el('span', 'visually-hidden', ', below target'));
+  return b;
+}
+
+// "8 of 10 meet the target (90)"
+const meetLine = (met, total, target, what = '') => el(
+  'span',
+  `tile-sub tile-target${met < total ? ' short' : ''}`,
+  `${met} of ${total}${what} meet${met === 1 && total === 1 ? 's' : ''} the target (${target})`,
+);
+
 const RATED_TIP = 'Compared without the aem.live noindex check, which is expected on aem.page / aem.live and doesn\'t apply to the production address';
 
 // A score's rating: SEO on aem.page / aem.live is rated without the noindex check.
@@ -684,7 +712,8 @@ function buildComparison(state, getResult) {
   };
 }
 
-function pairTile(stat) {
+// meet: { met, total, target } for the EDS pages
+function pairTile(stat, meet) {
   const tile = el('div', `tile ${scoreClass(stat.edsRating ?? stat.edsAvg)}`);
   const nums = el('span', 'tile-pair');
   nums.append(
@@ -706,6 +735,7 @@ function pairTile(stat) {
     chip.title = RATED_TIP;
     tile.append(el('span', 'tile-sub', 'Compared without the aem.live noindex check'));
   }
+  if (meet?.total) tile.append(meetLine(meet.met, meet.total, meet.target, ' EDS pages'));
   return tile;
 }
 
@@ -765,10 +795,10 @@ function vitalCell(c, key) {
 
 // A pair's score: the EDS score large; under it the live score and the change. A page that
 // couldn't be scored shows a dash.
-function scoreCell(c, rating, d) {
+function scoreCell(c, rating, d, target) {
   const td = el('td', 'score-cell');
   const eds = typeof c.eds === 'number'
-    ? badge(c.eds, rating.eds) : el('span', 'lhx-badge none', '–');
+    ? markTarget(badge(c.eds, rating.eds), rating.eds, target) : el('span', 'lhx-badge none', '–');
   eds.classList.add('big');
   const vs = el('span', 'score-vs');
   vs.append(el('span', 'vs-live', `Live ${typeof c.live === 'number' ? c.live : '–'}`));
@@ -835,7 +865,7 @@ function sortHeader(th, key, opts) {
   return th;
 }
 
-// opts: { opener(r), onError(r), vitals, sort, onSort(key) }
+// opts: { opener(r), onError(r), vitals, targets, sort, onSort(key) }
 function drawPairs(tableWrap, rows, opts) {
   const th = (text, rowSpan, colSpan, cls = '') => {
     const e = el('th', cls, text);
@@ -848,7 +878,11 @@ function drawPairs(tableWrap, rows, opts) {
   top.append(sortHeader(th('Page', 0, 0, 'page-head'), 'page', opts));
   SCORE_KEYS.forEach(([key, name]) => {
     const h = th('', 0, 0, 'score-head');
-    h.append(el('span', 'score-head-name', name), el('span', 'score-head-sub', 'EDS · vs Live'));
+    h.append(
+      el('span', 'score-head-name', name),
+      el('span', 'score-head-sub', 'EDS · vs Live'),
+      el('span', 'score-head-sub target-head', `target ${opts.targets[key]}`),
+    );
     top.append(sortHeader(h, key, opts));
   });
   if (opts.vitals) {
@@ -872,7 +906,12 @@ function drawPairs(tableWrap, rows, opts) {
       reason.colSpan = cells;
       tr.append(reason);
     } else {
-      r.scores.forEach((c, i) => tr.append(scoreCell(c, r.ratings[i], r.changes[i])));
+      r.scores.forEach((c, i) => tr.append(scoreCell(
+        c,
+        r.ratings[i],
+        r.changes[i],
+        opts.targets[SCORE_KEYS[i][0]],
+      )));
       if (opts.vitals) r.vitals.forEach((c, i) => tr.append(vitalCell(c, METRIC_KEYS[i][0])));
     }
     body.append(tr);
@@ -1102,7 +1141,7 @@ function deviceLabel(s, tag = 'span', cls = 'device') {
   return e;
 }
 
-function listTiles(tiles, state, active) {
+function listTiles(tiles, state, active, targets) {
   const primary = state.mode === 'source' ? 'Live' : 'EDS';
   const ok = state.pairs
     .map((p) => state.results[resultKey(active, p.eds || p.source)])
@@ -1118,18 +1157,31 @@ function listTiles(tiles, state, active) {
       value.title = `${rating} without the aem.live noindex check (expected on aem.page / aem.live; not on the production address)`;
     }
     tile.append(value, el('span', 'tile-label', `Avg ${primary} ${n}`));
+    const rated = ok.map((r) => ratingOf(r, k)).filter((v) => typeof v === 'number');
+    if (rated.length) {
+      const met = rated.filter((v) => !belowTarget(v, targets[k])).length;
+      tile.append(meetLine(met, rated.length, targets[k]));
+    }
     tiles.append(tile);
   });
 }
 
-// opts: { opener(row), onError(row), vitals, sort, onSort(key) }
+// opts: { opener(row), onError(row), vitals, targets, sort, onSort(key) }
 function drawList(tableWrap, state, active, rows, opts) {
   const table = el('table');
   const thead = el('thead');
   const head = el('tr');
   const metrics = opts.vitals ? METRIC_KEYS : [];
-  [['page', 'Page'], ...SCORE_KEYS, ...metrics]
-    .forEach(([key, name]) => head.append(sortHeader(el('th', '', name), key, opts)));
+  head.append(sortHeader(el('th', '', 'Page'), 'page', opts));
+  SCORE_KEYS.forEach(([key, name]) => {
+    const h = el('th', 'score-head');
+    h.append(
+      el('span', 'score-head-name', name),
+      el('span', 'score-head-sub target-head', `target ${opts.targets[key]}`),
+    );
+    head.append(sortHeader(h, key, opts));
+  });
+  metrics.forEach(([key, name]) => head.append(sortHeader(el('th', '', name), key, opts)));
   thead.append(head);
   const body = el('tbody');
   rows.forEach((row) => {
@@ -1154,7 +1206,8 @@ function drawList(tableWrap, state, active, rows, opts) {
     } else {
       SCORE_KEYS.forEach(([k]) => {
         const c = el('td');
-        c.append(badge(res.scores?.[k], ratingOf(res, k)));
+        const rating = ratingOf(res, k);
+        c.append(markTarget(badge(res.scores?.[k], rating), rating, opts.targets[k]));
         tr.append(c);
       });
       metrics.forEach(([k]) => tr.append(el('td', '', res.metrics?.[k] ?? '')));
@@ -1208,6 +1261,7 @@ function renderResults(container, state, phase) {
   const get = (s, u) => state.results[resultKey(s, u)];
   const pairs = state.mode === 'pairs';
   const vitals = Boolean(state.settings?.vitals);
+  const targets = targetsOf(state.settings);
 
   // the device: a switch when both were run; the results below are headed with the device
   let devices = null;
@@ -1296,8 +1350,16 @@ function renderResults(container, state, phase) {
     view.append(loader);
   } else {
     const tiles = el('div', 'tiles');
-    if (pairs) comparison.strategies[active].stats.forEach((st) => tiles.append(pairTile(st)));
-    else listTiles(tiles, state, active);
+    if (pairs) {
+      const { rows, stats } = comparison.strategies[active];
+      stats.forEach((st, i) => {
+        const rated = rows.map((r) => r.ratings[i].eds).filter((v) => typeof v === 'number');
+        const target = targets[SCORE_KEYS[i][0]];
+        tiles.append(pairTile(st, {
+          met: rated.filter((v) => !belowTarget(v, target)).length, total: rated.length, target,
+        }));
+      });
+    } else listTiles(tiles, state, active, targets);
     view.append(tiles);
   }
 
@@ -1310,8 +1372,8 @@ function renderResults(container, state, phase) {
         d,
         r,
         failed: r.status !== 'Success',
-        // a score under 90 on the EDS page (SEO without the aem.live noindex check)
-        below: r.ratings.some((x) => typeof x.eds === 'number' && x.eds < 90),
+        // a score under its target on the EDS page (SEO without the aem.live noindex check)
+        below: r.ratings.some((x, i) => belowTarget(x.eds, targets[SCORE_KEYS[i][0]])),
         worse: r.changes.some((c) => c.verdict === 'worse'),
         text: `${r.source} ${r.eds}`.toLowerCase(),
         value: (key) => {
@@ -1328,10 +1390,7 @@ function renderResults(container, state, phase) {
     return {
       d,
       failed,
-      below: !failed && SCORE_KEYS.some(([k]) => {
-        const v = ratingOf(res, k);
-        return typeof v === 'number' && v < 90;
-      }),
+      below: !failed && SCORE_KEYS.some(([k]) => belowTarget(ratingOf(res, k), targets[k])),
       worse: false,
       text: url.toLowerCase(),
       value: (key) => {
@@ -1347,7 +1406,7 @@ function renderResults(container, state, phase) {
   const vw = state.view;
   const FILTERS = [
     ['all', 'All', () => true, ''],
-    ['below', 'Below 90', (it) => it.below, 'Pages with a score under 90 (SEO without the aem.live noindex check)'],
+    ['below', 'Below target', (it) => it.below, `Pages with a score under its target (${targetsText(targets)}; change them in Settings). SEO without the aem.live noindex check.`],
     ...(pairs ? [['worse', 'EDS worse than Live', (it) => it.worse, 'Pairs where an EDS score is lower than the live one (beyond 2 points)']] : []),
     ['failed', pairs ? 'Not fully scored' : 'Couldn\'t be scored', (it) => it.failed, ''],
   ];
@@ -1388,6 +1447,7 @@ function renderResults(container, state, phase) {
   const tableWrap = el('div', 'table-wrap');
   const changed = () => state.onViewChange?.();
   const sortOpts = {
+    targets,
     sort: vw.sort,
     onSort: (key) => {
       const order = SORT_CYCLE[vw.sort.key === key ? vw.sort.order : ''];
@@ -1900,11 +1960,58 @@ function init(block) {
   const vitalsLabel = el('label', 'lhx-check');
   vitalsLabel.htmlFor = vitalsBox.id;
   vitalsLabel.append(vitalsBox, el('span', '', 'Show the Core Web Vitals (LCP, CLS, TBT, FCP, Speed Index) as columns in the results table'));
+  // a target per score, 0 to 100
+  const targetFields = SCORE_KEYS.map(([k, name]) => {
+    const input = el('input', 'target-input');
+    input.type = 'number';
+    input.min = '0';
+    input.max = '100';
+    input.step = '1';
+    input.inputMode = 'numeric';
+    input.id = `lh-target-${k}`;
+    input.setAttribute('aria-describedby', 'lh-target-msg');
+    const label = el('label', 'target-field');
+    label.htmlFor = input.id;
+    label.append(el('span', 'target-name', name), input);
+    return {
+      k, name, input, label,
+    };
+  });
+  const targetGrid = el('div', 'target-grid');
+  targetGrid.append(...targetFields.map((f) => f.label));
+  const targetMsg = el('p', 'field-msg target-msg');
+  targetMsg.id = 'lh-target-msg';
+  targetMsg.setAttribute('aria-live', 'polite');
+  const resetTargets = el('button', 'link-btn', `Use ${DEFAULT_TARGET} for all`);
+  resetTargets.type = 'button';
+  resetTargets.addEventListener('click', () => {
+    targetFields.forEach((f) => {
+      f.input.value = String(DEFAULT_TARGET);
+      f.input.removeAttribute('aria-invalid');
+    });
+    targetMsg.textContent = '';
+  });
+  const targetFoot = el('div', 'field-foot');
+  targetFoot.append(targetMsg, resetTargets);
+  // the targets typed in, or the first field that isn't a whole number from 0 to 100
+  const readTargets = () => {
+    const out = {};
+    const bad = targetFields.find((f) => {
+      const v = f.input.value.trim();
+      const n = Number(v);
+      const ok = v !== '' && validTarget(n);
+      if (ok) f.input.removeAttribute('aria-invalid');
+      else f.input.setAttribute('aria-invalid', 'true');
+      out[f.k] = n;
+      return !ok;
+    });
+    return bad ? { bad } : { targets: out };
+  };
   const saveSettings = el('button', 'lhx-btn primary', 'Save');
   saveSettings.type = 'button';
   settingsDialog.fill({
     title: 'Settings',
-    summary: 'Your API key, and what the results table shows.',
+    summary: 'Your API key, what the results table shows, and your score targets.',
     icon: 'settings',
     body: [
       section('API key', settingsKey.wrap),
@@ -1912,6 +2019,12 @@ function init(block) {
         'Results table',
         vitalsLabel,
         el('p', 'lhx-check-note', 'Off: the table shows only the four scores. Either way, select a page in the results to see all its timings in its details.'),
+      ),
+      section(
+        'Score targets',
+        el('p', 'lhx-section-note', 'Scores under their target are marked in the table, counted in the score tiles and shown by the Below target filter. SEO is compared without the aem.live noindex check.'),
+        targetGrid,
+        targetFoot,
       ),
     ],
     action: saveSettings,
@@ -1934,6 +2047,12 @@ function init(block) {
     settingsKey.input.value = apiKey;
     settingsKey.sync();
     vitalsBox.checked = Boolean(state.settings.vitals);
+    const targets = targetsOf(state.settings);
+    targetFields.forEach((f) => {
+      f.input.value = String(targets[f.k]);
+      f.input.removeAttribute('aria-invalid');
+    });
+    targetMsg.textContent = '';
     settingsDialog.dialog.showModal();
   };
   settingsBtn.addEventListener('click', openSettings);
@@ -1942,9 +2061,16 @@ function init(block) {
       settingsKey.input.focus();
       return;
     }
+    const read = readTargets();
+    if (read.bad) {
+      targetMsg.textContent = `${read.bad.name}: use a whole number from 0 to 100.`;
+      read.bad.input.focus();
+      return;
+    }
+    targetMsg.textContent = '';
     apiKey = settingsKey.value();
     session.set(apiKey);
-    state.settings = { ...state.settings, vitals: vitalsBox.checked };
+    state.settings = { ...state.settings, vitals: vitalsBox.checked, targets: read.targets };
     storeSettings(state.settings);
     settingsDialog.dialog.close();
     status.textContent = 'Settings saved.';
