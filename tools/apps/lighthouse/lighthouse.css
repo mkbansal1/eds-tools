@@ -1,0 +1,2268 @@
+/*
+ * Copyright 2026 Adobe Systems Incorporated
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* Lighthouse Scores: the app's styles, on Experience Workspace's shared styles (nx2: Adobe Clean
+   and the Spectrum 2 tokens, --s2-*), linked before this file. Light only, as Experience Workspace
+   is. Compact: a thin form bar, small type, dense results. */
+:root {
+  color-scheme: light;
+
+  /* score bands: fills and borders, and text dark enough on their tint and on white (WCAG AA) */
+  --good: var(--s2-green-900);
+  --good-ink: var(--s2-green-1100);
+  --good-bg: rgb(227 247 236);
+  --warn: var(--s2-orange-900);
+  --warn-ink: var(--s2-orange-1100);
+  --warn-bg: rgb(255 240 214);
+  --bad: var(--s2-red-900);
+  --bad-ink: var(--s2-red-1100);
+  --bad-bg: rgb(255 235 232);
+  --na-bg: var(--s2-gray-100);
+  --info-bg: rgb(235 242 255);
+  --font: adobe-clean, "Trebuchet MS", sans-serif;
+  --line: var(--s2-gray-200);
+  --muted: var(--s2-gray-700);
+}
+
+body {
+  margin: 0;
+  background: var(--s2-gray-25);
+  color: var(--s2-gray-1000);
+  font: 14px/20px var(--font);
+}
+
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(1200px, calc(100% - 48px));
+  margin: 32px auto 80px;
+}
+
+.in-frame .app { margin-top: 16px; }
+
+.app-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.app-icon { flex: none; }
+
+h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+}
+
+p { margin: 0; }
+
+.intro {
+  margin: 2px 0 16px;
+  color: var(--muted);
+}
+
+a { color: var(--s2-blue-900); }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.lhx {
+  display: grid;
+  gap: 20px;
+}
+
+/* the form: one thin card in one column; Pages, then the devices, then Run */
+.lhx .form {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px 16px;
+  border: 1px solid var(--s2-gray-200);
+  border-radius: 12px;
+  background: var(--s2-gray-25);
+}
+
+.lhx .pages {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* the devices on one line: their label, then the boxes */
+.lhx .settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.lhx .device-boxes {
+  display: flex;
+  gap: 16px;
+}
+
+/* under the box: the devices on the left; what Run waits for and Run analysis on the right */
+.lhx .form-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lhx .run-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+/* the form folded during and after a run: what is scored, how far, Cancel or Edit pages */
+.lhx .run-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 12px 16px;
+  border: 1px solid var(--s2-gray-200);
+  border-radius: 12px;
+  background: var(--s2-gray-25);
+}
+
+.lhx .run-bar[data-stage="running"] {
+  border-color: var(--s2-blue-400);
+  background: var(--s2-blue-100);
+}
+
+.lhx .run-bar-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--good-bg);
+  color: var(--good-ink);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.lhx .run-bar[data-stage="done"] .run-bar-icon::before { content: "✓"; }
+
+.lhx .run-bar[data-stage="cancelled"] .run-bar-icon {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.lhx .run-bar[data-stage="cancelled"] .run-bar-icon::before { content: "–"; }
+
+/* while running: a spinning ring */
+.lhx .run-bar[data-stage="running"] .run-bar-icon {
+  box-sizing: border-box;
+  border: 3px solid var(--s2-blue-300);
+  border-top-color: var(--s2-blue-900);
+  background: none;
+  animation: lhx-spin 0.9s linear infinite;
+}
+
+.lhx .run-bar-text {
+  display: grid;
+  min-width: 0;
+}
+
+.lhx .run-bar-title {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.lhx .run-bar-sub {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx .run-bar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.lhx .run-bar-progress { grid-column: 1 / -1; }
+
+.lhx .run-bar[hidden],
+.lhx .form[hidden] { display: none; }
+
+.lhx .field-head,
+.lhx .toolbar,
+.lhx .actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.lhx .field-head { min-height: 24px; }
+
+.lhx .field-head label {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lhx .spacer { flex: 1; }
+
+.lhx .file-name {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Upload: a small button; the file input inside it stays focusable */
+.lhx .upload {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--s2-gray-100);
+  color: var(--s2-gray-800);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lhx .upload:hover { background: var(--s2-gray-200); }
+
+.lhx .upload:has(input:focus-visible) {
+  outline: 2px solid var(--s2-blue-900);
+  outline-offset: 2px;
+}
+
+.lhx textarea,
+.lhx .key-input input {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--s2-gray-300);
+  border-radius: 8px;
+  background: var(--s2-gray-50);
+  color: var(--s2-gray-1000);
+  font: 13px/18px var(--font);
+}
+
+/* the Pages box: 4 lines to start, grows with the list up to 12 lines, then scrolls */
+.lhx textarea {
+  min-height: 86px;
+  max-height: 230px;
+  padding: 6px 10px;
+  field-sizing: content;
+  resize: vertical;
+}
+
+/* the key, with its clear (×) button inside the field */
+.lhx .key-input { position: relative; }
+
+.lhx .key-input input {
+  height: 30px;
+  padding: 0 34px 0 10px;
+}
+
+/* the key as dots (a text field, so password managers leave the form alone) */
+.lhx .key-input .masked { -webkit-text-security: disc; }
+
+.lhx textarea:hover,
+.lhx .key-input input:hover { border-color: var(--s2-gray-400); }
+
+.lhx fieldset {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lhx .check {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lhx .check [type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--s2-blue-900);
+}
+
+/* Download sample: a small link beside Upload */
+.lhx .sample-link {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.lhx .info,
+.lhx .status,
+.lhx .tile-sub,
+.lhx .legend {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx .info:empty,
+.lhx .status:empty,
+.lhx .legend:empty { display: none; }
+
+.lhx .info[data-tone="ready"] {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--good-ink);
+  font-weight: 700;
+}
+
+.lhx .info[data-tone="ready"]::before {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentcolor;
+  content: "";
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm-1.3 10.2L3.6 8.1l1-1 2.1 2.1 4.6-4.6 1 1z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.lhx .info[data-tone="error"] {
+  color: var(--bad-ink);
+  font-weight: 700;
+}
+
+.lhx .error {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--bad-bg);
+  color: var(--bad-ink);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.lhx .error[hidden] { display: none; }
+
+/* buttons: Spectrum 2 secondary by default; accent (primary), quiet and small */
+.lhx button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  box-sizing: border-box;
+  padding: 3px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--s2-gray-100);
+  color: var(--s2-gray-800);
+  font: 700 13px/18px var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lhx button[hidden] { display: none; }
+
+.lhx button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lhx button:focus-visible {
+  outline: 2px solid var(--s2-blue-900);
+  outline-offset: 2px;
+}
+
+.lhx button:hover:not(:disabled) { background: var(--s2-gray-200); }
+
+.lhx button.primary {
+  background: var(--s2-blue-900);
+  color: #fff;
+}
+
+.lhx button.primary:hover:not(:disabled) { background: var(--s2-blue-1000); }
+
+.lhx button.small {
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+}
+
+.lhx button.quiet { background: transparent; }
+
+/* the (i) next to a label */
+.lhx button.info-btn {
+  flex: none;
+  width: 16px;
+  min-height: 0;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--s2-gray-600);
+  color: transparent;
+  font-size: 0;
+  cursor: help;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M9 1a8 8 0 1 0 0 16A8 8 0 0 0 9 1Zm1 12H8V8h2v5Zm-1-6.3a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.lhx button.info-btn:hover:not(:disabled),
+.lhx button.info-btn[aria-expanded="true"] { background: var(--s2-blue-900); }
+
+/* the × inside the key field: shown when there is a key */
+.lhx button.key-clear {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 24px;
+  min-height: 0;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--s2-gray-200);
+  color: var(--s2-gray-800);
+  font: 400 18px/1 var(--font);
+}
+
+.lhx button.key-clear:hover:not(:disabled) {
+  background: var(--s2-gray-300);
+  color: var(--s2-gray-1000);
+}
+
+/* Run analysis keeps a comfortable width */
+.lhx .run-line > .primary { min-width: 160px; }
+
+/* a thin progress line */
+.lhx progress {
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--s2-gray-200);
+  appearance: none;
+}
+
+.lhx progress::-webkit-progress-bar {
+  border-radius: 2px;
+  background: var(--s2-gray-200);
+}
+
+.lhx progress::-webkit-progress-value {
+  border-radius: 2px;
+  background: var(--s2-blue-900);
+}
+
+.lhx progress::-moz-progress-bar {
+  border-radius: 2px;
+  background: var(--s2-blue-900);
+}
+
+.lhx progress[hidden] { display: none; }
+
+/* the results */
+.lhx .output {
+  display: grid;
+  gap: 12px;
+}
+
+.lhx .output:empty { display: none; }
+
+.lhx .toolbar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.lhx .actions { flex-wrap: wrap; }
+
+/* Results, and the device switch (with icons) when both were run */
+.lhx .results-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.lhx .results-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 24px;
+}
+
+.lhx .devices {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 18px;
+  background: var(--s2-gray-100);
+}
+
+.lhx .device,
+.lhx .device-tab {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* each device has its colour: Mobile indigo, Desktop cyan */
+.lhx .mobile,
+.lhx [data-device="mobile"],
+.lhx-panel [data-device="mobile"] {
+  --device-bg: var(--s2-indigo-100);
+  --device-ink: var(--s2-indigo-1100);
+  --device-solid: var(--s2-indigo-900);
+}
+
+.lhx .desktop,
+.lhx [data-device="desktop"],
+.lhx-panel [data-device="desktop"] {
+  --device-bg: var(--s2-cyan-100);
+  --device-ink: var(--s2-cyan-1100);
+  --device-solid: var(--s2-cyan-900);
+}
+
+.lhx .devices .device-tab {
+  min-height: 34px;
+  padding: 4px 16px;
+  border-radius: 17px;
+  background: transparent;
+  color: var(--s2-gray-700);
+  font-size: 14px;
+}
+
+.lhx .devices .device-tab[aria-pressed="true"],
+.lhx .devices .device-tab[aria-pressed="true"]:hover {
+  background: var(--device-solid);
+  color: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+}
+
+/* the results of one device: a heading in its colour, then the tiles, notes and table */
+.lhx .device-view {
+  display: grid;
+  gap: 12px;
+}
+
+.lhx .device-view.switched { animation: lhx-fade 0.25s ease-out; }
+
+@keyframes lhx-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lhx .device-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--device-bg);
+  color: var(--device-ink);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 20px;
+}
+
+.lhx .device-heading .device-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.lhx .device-context {
+  color: var(--device-ink);
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.lhx .device-context::before {
+  content: "·";
+  margin-right: 8px;
+}
+
+.device-icon {
+  display: inline-grid;
+  place-items: center;
+}
+
+.lhx .tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lhx .tile {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  padding: 10px 14px;
+  border: 1px solid var(--s2-gray-200);
+  border-radius: 10px;
+  background: var(--s2-gray-25);
+}
+
+.lhx .tile-value,
+.lhx .tile-pair {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lhx .tile-pair { font-size: 20px; }
+.lhx .tile.good .tile-value { color: var(--good-ink); }
+.lhx .tile.average .tile-value { color: var(--warn-ink); }
+.lhx .tile.poor .tile-value { color: var(--bad-ink); }
+
+.lhx .tile-label {
+  order: -1;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.lhx .seo-note {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--info-bg);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lhx .table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--s2-gray-200);
+  border-radius: 10px;
+}
+
+.lhx table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lhx th,
+.lhx td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.lhx th {
+  background: var(--s2-gray-75);
+  color: var(--s2-gray-800);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lhx td a {
+  display: inline-block;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+/* score badges and change chips: text on a tint */
+.lhx .lhx-badge,
+.lhx .chip {
+  display: inline-block;
+  min-width: 2.25rem;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--na-bg);
+  color: var(--s2-gray-800);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.lhx .lhx-badge.good,
+.lhx .chip.better {
+  background: var(--good-bg);
+  color: var(--good-ink);
+}
+
+.lhx .lhx-badge.average {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.lhx .lhx-badge.poor,
+.lhx .chip.worse {
+  background: var(--bad-bg);
+  color: var(--bad-ink);
+}
+
+.lhx .arrow {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.lhx .cmp-table th,
+.lhx .cmp-table td { text-align: center; }
+
+.lhx .cmp-table .page-head { text-align: left; }
+
+/* a score column: its name, and what the cell shows */
+.lhx .score-head-name,
+.lhx .score-head-sub { display: block; }
+
+.lhx .score-head-sub {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* a score cell: the EDS score large, the live score and the change under it */
+.lhx .cmp-table td.score-cell { padding: 8px 10px; }
+
+.lhx .score-cell .lhx-badge.big {
+  display: block;
+  width: max-content;
+  min-width: 3rem;
+  margin: 0 auto 4px;
+  border-radius: 12px;
+  font-size: 15px;
+  line-height: 24px;
+}
+
+.lhx .lhx-badge.none { color: var(--muted); }
+
+.lhx .score-vs {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lhx .score-vs .chip { min-width: 0; }
+
+.lhx .cmp-table td.page-cell,
+.lhx .cmp-table td.status-cell {
+  text-align: left;
+  white-space: normal;
+}
+
+.lhx .cmp-table td.page-cell {
+  min-width: 12rem;
+  max-width: 20rem;
+}
+
+/* the page's path */
+.lhx .page-cell strong {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.lhx .vital .live { color: var(--muted); }
+.lhx .vital.better strong { color: var(--good-ink); }
+.lhx .vital.worse strong { color: var(--bad-ink); }
+.lhx .status-cell.failed { color: var(--bad-ink); }
+.lhx .status-cell.partial { color: var(--warn-ink); }
+
+.lhx .status-cell .err {
+  max-width: 16rem;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx tbody tr:last-child td { border-bottom: 0; }
+
+.lhx textarea:focus-visible,
+.lhx .key-input input:focus-visible,
+.lhx .check [type="checkbox"]:focus-visible,
+.lhx a:focus-visible,
+.lhx-dialog a:focus-visible {
+  outline: 2px solid var(--s2-blue-900);
+  outline-offset: 2px;
+}
+
+
+/* help popups: modal dialogs, outside .lhx (appended to the body) */
+.lhx-dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: var(--s2-gray-25);
+  color: var(--s2-gray-1000);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 28%);
+  font: 14px/20px var(--font);
+}
+
+.lhx-dialog[open] { display: flex; }
+
+.lhx-dialog::backdrop {
+  background: rgb(15 18 25 / 45%);
+  backdrop-filter: blur(2px);
+}
+
+.lhx-dialog-head {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 20px 20px 16px 24px;
+  border-bottom: 1px solid var(--s2-gray-200);
+  background: linear-gradient(180deg, var(--info-bg), var(--s2-gray-25));
+}
+
+.lhx-dialog-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--s2-blue-900);
+  color: #fff;
+}
+
+.lhx-dialog-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.lhx-dialog h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 26px;
+}
+
+.lhx-dialog-heading p {
+  margin: 2px 0 0;
+  color: var(--s2-gray-800);
+}
+
+.lhx-dialog-x {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -4px -4px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--s2-gray-800);
+  font: 400 24px/1 var(--font);
+  cursor: pointer;
+}
+
+.lhx-dialog-x:hover { background: rgb(0 0 0 / 6%); }
+
+.lhx-dialog-body {
+  display: grid;
+  gap: 20px;
+  padding: 20px 24px;
+  overflow-y: auto;
+}
+
+.lhx-section {
+  display: grid;
+  gap: 10px;
+}
+
+.lhx-dialog h3 {
+  margin: 0;
+  color: var(--s2-gray-900);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.lhx-dialog p { margin: 0; }
+
+.lhx-dialog code { font: 12px/20px ui-monospace, menlo, consolas, monospace; }
+
+/* an example: a label over the lines, one address or pair per line, never wrapped */
+.lhx-example {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--s2-gray-200);
+  border-radius: 10px;
+}
+
+.lhx-example figcaption {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--s2-gray-200);
+  background: var(--s2-gray-75);
+  color: var(--s2-gray-800);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.lhx-example pre {
+  margin: 0;
+  padding: 8px 12px;
+  overflow-x: auto;
+  background: var(--s2-gray-25);
+  white-space: pre;
+}
+
+/* the CSV columns */
+.lhx-columns {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--s2-gray-200);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.lhx-col-head,
+.lhx-col-cell {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--s2-gray-200);
+  text-align: left;
+}
+
+.lhx-col-head {
+  background: var(--s2-gray-75);
+  color: var(--s2-gray-800);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lhx-col-cell:first-child { white-space: nowrap; }
+
+.lhx-columns tr:last-child .lhx-col-cell { border-bottom: 0; }
+
+.lhx-columns code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--s2-gray-100);
+}
+
+/* numbered steps */
+.lhx-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.lhx-steps li {
+  position: relative;
+  padding-left: 32px;
+  counter-increment: step;
+}
+
+.lhx-steps li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--info-bg);
+  color: var(--s2-blue-900);
+  content: counter(step);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+/* a highlighted box with checked points */
+.lhx-callout {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--info-bg);
+}
+
+.lhx-callout ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lhx-callout li {
+  position: relative;
+  padding-left: 24px;
+}
+
+.lhx-callout li::before {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  background: var(--s2-blue-900);
+  content: "";
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6.2 11.6 2.6 8l1.1-1.1 2.5 2.5 6.1-6.1L13.4 4.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* the footer: Close and the main action */
+.lhx-dialog-foot {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 12px 24px;
+  border-top: 1px solid var(--s2-gray-200);
+  background: var(--s2-gray-25);
+}
+
+.lhx-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 5px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--s2-gray-100);
+  color: var(--s2-gray-800);
+  font: 700 14px/20px var(--font);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lhx-btn:hover { background: var(--s2-gray-200); }
+
+.lhx-btn.primary {
+  background: var(--s2-blue-900);
+  color: #fff;
+}
+
+.lhx-btn.primary:hover { background: var(--s2-blue-1000); }
+
+.lhx-dialog-x:focus-visible,
+.lhx-btn:focus-visible {
+  outline: 2px solid var(--s2-blue-900);
+  outline-offset: 2px;
+}
+
+html:has(.lhx-dialog[open]) { overflow: hidden; }
+
+/* the lines skipped, with their reason */
+.lhx .issues {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--s2-gray-900);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lhx .issues[hidden] { display: none; }
+
+.lhx .issues-title {
+  margin-bottom: 4px;
+  color: var(--warn-ink);
+  font-weight: 700;
+}
+
+.lhx .issues ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 16px;
+}
+
+.lhx .issues code {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font: 11px/16px ui-monospace, menlo, consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lhx .issues .more { color: var(--muted); }
+
+/* the key's problem, and what Run analysis waits for */
+.lhx .field-msg,
+.lhx .run-hint {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx .field-msg { color: var(--bad-ink); }
+.lhx .run-hint { color: var(--muted); }
+
+.lhx .field-msg:empty,
+.lhx .run-hint:empty { display: none; }
+
+.lhx .key-input input[aria-invalid="true"] { border-color: var(--bad); }
+
+/* a run stopped by a key, restriction or quota error */
+.lhx .run-error {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--bad);
+  border-radius: 8px;
+  background: var(--bad-bg);
+}
+
+.lhx .run-error h3 {
+  margin: 0;
+  color: var(--bad-ink);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.lhx .run-error-detail {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* while the run is going: one loader in place of the tiles */
+.lhx .summary-loader {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: center;
+  padding: 14px 16px;
+  border: 1px solid var(--s2-gray-200);
+  border-radius: 10px;
+  background: var(--s2-gray-25);
+}
+
+.lhx .loader-title {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.lhx .summary-loader span:last-child {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx .summary-loader .loader-icon {
+  grid-row: span 2;
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  border: 2px dashed var(--s2-gray-400);
+  border-radius: 50%;
+}
+
+/* how far the run is, and what failed */
+.lhx .run-note {
+  color: var(--s2-gray-800);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+@keyframes lhx-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lhx .run-bar[data-stage="running"] .run-bar-icon,
+  .lhx .device-view.switched { animation: none; }
+}
+
+.lhx .waiting {
+  margin: 0;
+  padding: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* failed rows: tinted, with the reason in the row (selecting the row opens the details) */
+.lhx tr.row-failed { background: var(--bad-bg); }
+.lhx tr.row-partial { background: var(--warn-bg); }
+
+.lhx .row-reason {
+  display: block;
+  margin-top: 2px;
+  color: var(--warn-ink);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* the reason a row failed: the popup in red */
+.lhx-dialog.error .lhx-dialog-head { background: linear-gradient(180deg, var(--bad-bg), var(--s2-gray-25)); }
+.lhx-dialog.error .lhx-dialog-icon { background: var(--bad); }
+
+.lhx-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.lhx-facts dt {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.lhx-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* rows open their details: the page name is a button, and the whole row is clickable */
+.lhx tr.clickable { cursor: pointer; }
+.lhx tr.clickable:hover > td { box-shadow: inset 0 0 0 9999px rgb(0 0 0 / 3%); }
+
+.lhx .page-cell .row-open {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--s2-gray-1000);
+  font: 700 13px/18px var(--font);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.lhx .page-cell .row-open:hover:not(:disabled) {
+  background: none;
+  color: var(--s2-blue-1000);
+  text-decoration: underline;
+}
+
+.lhx .page-host {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* above the table: what to show (chips with counts), how many are shown, and a filter box */
+.lhx .filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+
+.lhx .filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lhx button.filter-chip {
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 12px;
+  border: 1px solid var(--s2-gray-300);
+  background: var(--s2-gray-25);
+  font-size: 12px;
+}
+
+.lhx button.filter-chip[aria-pressed="true"] {
+  border-color: var(--s2-gray-800);
+  background: var(--s2-gray-800);
+  color: #fff;
+}
+
+.lhx button.filter-chip:hover:not(:disabled, [aria-pressed="true"]) { background: var(--s2-gray-100); }
+
+.lhx .filter-num {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--s2-gray-200);
+  color: var(--s2-gray-800);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.lhx [aria-pressed="true"] > .filter-num {
+  background: rgb(255 255 255 / 25%);
+  color: #fff;
+}
+
+.lhx .filter-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lhx .filter-search {
+  width: 240px;
+  max-width: 100%;
+  height: 28px;
+  box-sizing: border-box;
+  margin-left: auto;
+  padding: 0 12px;
+  border: 1px solid var(--s2-gray-300);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--s2-gray-1000);
+  font: 13px/18px var(--font);
+}
+
+.lhx .filter-search:focus-visible {
+  outline: 2px solid var(--s2-blue-900);
+  outline-offset: 1px;
+}
+
+/* a column header that sorts the table */
+.lhx button.sort-btn {
+  display: inline-flex;
+  gap: 4px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+}
+
+.lhx button.sort-btn:hover:not(:disabled) {
+  background: none;
+  color: var(--s2-blue-1000);
+}
+
+.lhx .sort-arrow {
+  color: var(--s2-gray-500);
+  font-size: 10px;
+}
+
+.lhx .sort-arrow.on { color: var(--s2-blue-900); }
+
+.lhx .score-head .sort-btn {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  column-gap: 4px;
+  align-items: center;
+}
+
+.lhx .score-head .sort-arrow { grid-area: 1 / 2 / 3 / 3; }
+
+/* a button that reads as a link, inside a line of text */
+.lhx button.inline-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--s2-blue-900);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.lhx button.inline-link:hover:not(:disabled) {
+  background: none;
+  color: var(--s2-blue-1000);
+}
+
+@media (width < 600px) {
+  .lhx .filter-search {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  /* the host under the path, so a long one doesn't run into the scores */
+  .lhx td.page-cell { min-width: 11rem; }
+
+  .lhx .page-host {
+    display: block;
+    margin-left: 0;
+    white-space: normal;
+  }
+}
+
+/* a page's details: a popup in the middle of the screen, the same size whatever the tab (so
+   switching tabs doesn't make it jump) */
+.lhx-panel {
+  position: fixed;
+  inset: 0;
+  width: min(820px, calc(100vw - 32px));
+  max-width: none;
+  height: min(860px, calc(100dvh - 48px));
+  max-height: none;
+  box-sizing: border-box;
+  flex-direction: column;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: var(--s2-gray-25);
+  color: var(--s2-gray-1000);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 28%);
+  font: 14px/20px var(--font);
+}
+
+.lhx-panel[open] {
+  display: flex;
+  animation: lhx-pop-in 0.16s ease-out;
+}
+
+@keyframes lhx-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lhx-panel[open] { animation: none; }
+}
+
+.lhx-panel::backdrop {
+  background: rgb(15 18 25 / 45%);
+  backdrop-filter: blur(2px);
+}
+
+.lhx-panel-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 18px 20px 14px 24px;
+  border-bottom: 1px solid var(--s2-gray-200);
+  background: linear-gradient(180deg, var(--info-bg), var(--s2-gray-25));
+}
+
+.lhx-panel-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.lhx-panel h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.lhx-panel-heading p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+/* the device (Mobile / Desktop, when both were run), then EDS page / Live page */
+.lhx-panel-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 12px 24px 0;
+}
+
+.lhx-panel-pages {
+  display: flex;
+  gap: 2px;
+  width: max-content;
+  padding: 2px;
+  border-radius: 14px;
+  background: var(--s2-gray-100);
+}
+
+.lhx-page-tab {
+  min-height: 24px;
+  padding: 2px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--s2-gray-800);
+  font: 700 12px/18px var(--font);
+  cursor: pointer;
+}
+
+.lhx-page-tab[aria-pressed="true"] {
+  background: var(--s2-gray-25);
+  color: var(--s2-gray-1000);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+}
+
+.lhx-panel-devices .lhx-page-tab {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* the device on screen, in its colour */
+.lhx-panel-devices .lhx-page-tab[aria-pressed="true"] {
+  background: var(--device-solid);
+  color: #fff;
+}
+
+.lhx-tab-icon { display: inline-grid; }
+
+.lhx-panel-body {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 16px;
+  padding: 16px 24px 20px;
+  overflow-y: auto;
+}
+
+.lhx-panel-scores {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lhx-panel-scores li {
+  display: grid;
+  justify-items: center;
+  padding: 8px 4px;
+  border-radius: 10px;
+  background: var(--s2-gray-75);
+  text-align: center;
+}
+
+.lhx-panel-scores .num {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 28px;
+}
+
+.lhx-panel-scores .lbl {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx-panel-scores .good .num { color: var(--good-ink); }
+.lhx-panel-scores .average .num { color: var(--warn-ink); }
+.lhx-panel-scores .poor .num { color: var(--bad-ink); }
+
+/* Performance / Accessibility / Best Practices / SEO / Real visitors: they stay at the top
+   while the list scrolls */
+.lhx-panel-tabs {
+  position: sticky;
+  top: -16px;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+  margin-top: -8px;
+  padding-top: 8px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--s2-gray-200);
+  background: var(--s2-gray-25);
+}
+
+.lhx-panel-tab {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--s2-gray-700);
+  font: 700 13px/18px var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lhx-panel-tab:hover { color: var(--s2-gray-1000); }
+
+.lhx-panel-tab[aria-selected="true"] {
+  border-bottom-color: var(--s2-blue-900);
+  color: var(--s2-gray-1000);
+}
+
+.lhx-panel-tab .count {
+  min-width: 18px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--bad-bg);
+  color: var(--bad-ink);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.lhx-panel-content {
+  display: grid;
+  gap: 18px;
+}
+
+.lhx-block {
+  display: grid;
+  gap: 8px;
+}
+
+.lhx-panel .lhx-block h3 {
+  margin: 0;
+  color: var(--s2-gray-900);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* metric / value pairs */
+.lhx-lab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.lhx-lab dt { color: var(--s2-gray-800); }
+
+.lhx-lab dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+.lhx-lab dd.good { color: var(--good-ink); }
+.lhx-lab dd.average { color: var(--warn-ink); }
+.lhx-lab dd.poor { color: var(--bad-ink); }
+
+/* the LCP time, part by part */
+.lhx-phases {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lhx-phases li {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) 64px;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx-phases .bar {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(var(--s2-blue-900), var(--s2-blue-900)) 0 0 / var(--w) 100% no-repeat, var(--s2-gray-100);
+}
+
+.lhx-phases .value {
+  font-weight: 700;
+  text-align: right;
+}
+
+/* affected elements, files and their amounts */
+.lhx-rows {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lhx-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--s2-gray-75);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx-rows .what { overflow-wrap: anywhere; }
+
+.lhx-rows .value {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lhx-panel .lhx-rows code {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--muted);
+  font: 11px/16px ui-monospace, menlo, consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lhx-rows li.more {
+  background: none;
+  color: var(--muted);
+}
+
+/* the issues, most impact first; each opens for its explanation and next steps */
+.lhx-issues {
+  display: grid;
+  gap: 6px;
+}
+
+.lhx-issue {
+  border: 1px solid var(--s2-gray-200);
+  border-radius: 10px;
+  background: var(--s2-gray-25);
+}
+
+.lhx-issue summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.lhx-issue summary::-webkit-details-marker { display: none; }
+
+.lhx-issue summary::after {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--s2-gray-600);
+  border-bottom: 2px solid var(--s2-gray-600);
+  content: "";
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.15s;
+}
+
+.lhx-issue[open] summary::after { transform: rotate(225deg) translateY(-2px); }
+.lhx-issue[open] summary { border-bottom: 1px solid var(--s2-gray-200); }
+
+.lhx-issue .dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--s2-gray-400);
+}
+
+.lhx-issue.poor .dot { background: var(--bad); }
+.lhx-issue.average .dot { background: var(--warn); }
+
+.lhx-issue .title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.lhx-issue .title code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--s2-gray-100);
+  font: 12px/18px ui-monospace, menlo, consolas, monospace;
+}
+
+.lhx-issue .saving {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.lhx-issue-body {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 12px;
+}
+
+.lhx-desc {
+  margin: 0;
+  color: var(--s2-gray-900);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.lhx-panel .lhx-desc code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--s2-gray-100);
+  font: 12px/18px ui-monospace, menlo, consolas, monospace;
+}
+
+/* the Edge Delivery Services next step */
+.lhx-tip {
+  padding: 8px 12px;
+  border-left: 3px solid var(--s2-blue-900);
+  border-radius: 6px;
+  background: var(--info-bg);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lhx-panel .lhx-issue .lhx-tip strong {
+  display: block;
+  color: var(--s2-blue-1000);
+}
+
+.lhx-tip p,
+.lhx-tip-inline { margin: 0; }
+
+.lhx-tip-inline {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--info-bg);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lhx-checks {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--bad-ink);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lhx-none,
+.lhx-scope {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.lhx-none {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--s2-gray-75);
+  color: var(--s2-gray-800);
+}
+
+.lhx-issues .lhx-none {
+  background: var(--good-bg);
+  color: var(--good-ink);
+}
+
+.lhx-scope { color: var(--muted); }
+
+.lhx-panel .run-error {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--bad);
+  border-radius: 8px;
+  background: var(--bad-bg);
+}
+
+.lhx-panel .run-error h3 {
+  margin: 0;
+  color: var(--bad-ink);
+  font-size: 14px;
+}
+
+.lhx-panel .run-error p { margin: 0; }
+
+.lhx-panel-tab:focus-visible,
+.lhx-page-tab:focus-visible,
+.lhx-issue summary:focus-visible,
+.lhx-panel a:focus-visible {
+  outline: 2px solid var(--s2-blue-900);
+  outline-offset: 2px;
+}
+
+@media (width < 600px) {
+  .lhx-panel {
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 16px);
+  }
+
+  .lhx-panel-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lhx-phases li { grid-template-columns: 110px minmax(0, 1fr) 56px; }
+}
+
+/* an issue, in three parts: What it means / Found on this page / How to fix */
+.lhx-part {
+  display: grid;
+  gap: 6px;
+}
+
+.lhx-part h4 {
+  margin: 0;
+  color: var(--s2-gray-700);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.lhx-panel .lhx-found-wrap {
+  display: grid;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.lhx-panel .lhx-found {
+  width: 100%;
+  border: 1px solid var(--s2-gray-200);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx-panel .lhx-found th {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--s2-gray-200);
+  background: var(--s2-gray-75);
+  color: var(--s2-gray-800);
+  font-weight: 700;
+  text-align: left;
+}
+
+.lhx-panel .lhx-found :is(td.what, td.detail, td.num) {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--s2-gray-200);
+  vertical-align: top;
+}
+
+.lhx-panel .lhx-found tr:last-child :is(td.what, td.detail, td.num) { border-bottom: 0; }
+
+.lhx-panel .lhx-found .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.lhx-panel .lhx-found .what span,
+.lhx-panel .lhx-found .detail { overflow-wrap: anywhere; }
+
+.lhx-panel .lhx-found .what code {
+  display: block;
+  max-width: 520px;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--muted);
+  font: 11px/16px ui-monospace, menlo, consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lhx-panel .lhx-found-wrap .more {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lhx-guide {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* an issue that is expected on this page (e.g. no indexing on aem.live): grey, explained */
+.lhx-issue.expected .dot { background: var(--s2-gray-400); }
+
+.lhx-issue .expected-badge {
+  padding: 0 8px;
+  border-radius: 9px;
+  background: var(--s2-gray-100);
+  color: var(--s2-gray-800);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.lhx-expected {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--s2-gray-75);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* step 1: set up the API key */
+.lhx .setup {
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+  padding: 20px 24px;
+  border: 1px solid var(--s2-gray-200);
+  border-radius: 12px;
+  background: var(--s2-gray-25);
+}
+
+.lhx .main {
+  display: grid;
+  gap: 24px;
+}
+
+.lhx .setup[hidden],
+.lhx .main[hidden] { display: none; }
+
+.lhx .setup .step {
+  color: var(--s2-blue-900);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.lhx .setup h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 26px;
+}
+
+.lhx .setup > p:not(.step) { color: var(--s2-gray-800); }
+
+.lhx .key-field {
+  display: grid;
+  gap: 8px;
+}
+
+.lhx .setup-actions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.lhx .field-label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* the reason a row failed, in place of its scores */
+.lhx td.reason-cell {
+  color: var(--bad-ink);
+  font-size: 13px;
+  text-align: left;
+  white-space: normal;
+}
+
+/* Settings, in the header once the key is set up */
+.settings-btn {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--s2-gray-100);
+  color: var(--s2-gray-800);
+  font: 700 13px/18px var(--font);
+  cursor: pointer;
+}
+
+.settings-btn:hover { background: var(--s2-gray-200); }
+.settings-btn[hidden] { display: none; }
+
+.settings-btn:focus-visible {
+  outline: 2px solid var(--s2-blue-900);
+  outline-offset: 2px;
+}
+
+/* the key field in the Settings popup (outside .lhx) */
+.lhx-dialog .key-field {
+  display: grid;
+  gap: 6px;
+}
+
+.lhx-dialog .field-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.lhx-dialog .field-head label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.lhx-dialog .info-btn {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--s2-gray-600);
+  font-size: 0;
+  cursor: help;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M9 1a8 8 0 1 0 0 16A8 8 0 0 0 9 1Zm1 12H8V8h2v5Zm-1-6.3a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.lhx-dialog .key-input { position: relative; }
+
+.lhx-dialog .key-field .key-input input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 34px 0 10px;
+  border: 1px solid var(--s2-gray-300);
+  border-radius: 8px;
+  background: var(--s2-gray-50);
+  color: var(--s2-gray-1000);
+  font: 13px/18px var(--font);
+}
+
+.lhx-dialog .key-field .key-input .masked { -webkit-text-security: disc; }
+.lhx-dialog .key-field .key-input input[aria-invalid="true"] { border-color: var(--bad); }
+
+.lhx-dialog .key-clear {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--s2-gray-200);
+  color: var(--s2-gray-800);
+  font: 400 18px/1 var(--font);
+  cursor: pointer;
+}
+
+.lhx-dialog .key-clear[hidden] { display: none; }
+
+.lhx-dialog .key-field .field-msg {
+  margin: 0;
+  color: var(--bad-ink);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx-dialog .key-field .field-msg:empty { display: none; }
+
+.lhx-dialog .lhx-section > .lhx-btn { justify-self: start; }
+
+/* under the key field: a note on the left, Remove key on the right */
+.lhx-dialog .field-foot {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx-dialog .field-note,
+.lhx-dialog .lhx-check-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lhx-dialog .lhx-check-note { margin: 0 0 0 24px; }
+
+.lhx-dialog .link-btn {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--s2-blue-900);
+  font: 700 12px/16px var(--font);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.lhx-dialog .link-btn:hover { color: var(--s2-blue-1000); }
+
+.lhx-dialog .key-field .no-clear input { padding-right: 10px; }
+
+.lhx-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.lhx-check-box {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--s2-blue-900);
+}
+
+.lhx-dialog .key-field .key-input input:focus-visible,
+.lhx-dialog .key-clear:focus-visible,
+.lhx-dialog .link-btn:focus-visible,
+.lhx-dialog .info-btn:focus-visible,
+.lhx-check-box:focus-visible {
+  outline: 2px solid var(--s2-blue-900);
+  outline-offset: 2px;
+}
+
+@media (width >= 900px) {
+  .lhx .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+
+@media (width < 600px) {
+  .app { width: calc(100% - 32px); }
+}
