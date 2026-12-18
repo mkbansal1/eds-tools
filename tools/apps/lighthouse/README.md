@@ -8,7 +8,7 @@ and Desktop, and shows the four scores (Performance, Accessibility, Best Practic
 Core Web Vitals behind them. Give it a site's live pages next to their Edge Delivery Services
 (EDS) versions, and it shows how much each page improved.
 
-![Lighthouse Scores comparing five live pages with their EDS versions: the folded form ("Compared 5 page pairs on Mobile & Desktop", Edit pages), the Mobile / Desktop switch, the "Mobile results" heading, four score tiles with the change, how many EDS pages meet the score target, the filters (All, Below target, EDS worse than Live, Not fully scored, Filter by address), sortable column headers with each score's target, and one row per page with the EDS score (ringed when it's below the target), the live score and the change](screenshots/2-compare.png)
+![Lighthouse Scores comparing five live pages with their EDS versions: the folded form ("Compared 5 page pairs on Mobile & Desktop", Edit pages), the Mobile / Desktop switch, the "Mobile results" heading, four score tiles with the change, the filters (All, Below 90, EDS worse than Live, Not fully scored, Filter by address), sortable column headers, and one row per page with the EDS score, the live score and the change](screenshots/2-compare.png)
 
 ## Open it
 
@@ -50,7 +50,7 @@ You need:
    to do.
 6. **Sort and filter the table.** Click a column header to sort by it: worst first, then best
    first, then back to your list's order (the page name sorts A to Z). Above the table, show
-   only the pages **Below target** (any score under its [target](#score-targets)),
+   only the pages **Below 90** (any score under 90; SEO without the aem.live noindex check),
    only the pairs where **EDS is worse than Live**, or only the rows that **couldn't be
    scored**, each with its count; or type part of an address in **Filter by address**. The
    filters and the sort apply to both devices; a new run shows all its rows again.
@@ -156,28 +156,12 @@ check. In a live and EDS comparison, the SEO **Change** and the SEO tile compare
 without the check, so the EDS pages aren't marked worse for it; the tile says so. The results note
 says when it applies. The Excel report keeps Lighthouse's own scores, with the same note.
 
-### Score targets
-
-Each score has a target, 90 to start with (the bottom of green). In the results:
-
-- an EDS score **below its target has a ring** around it (a screen reader hears "below
-  target"); in a live and EDS comparison only the EDS score is checked;
-- each column header says its target, for example "target 90";
-- each tile says how many pages meet it, for example "4 of 6 meet the target (90)", in bold
-  when some don't;
-- **Below target**, above the table, shows only the pages with a score under its target.
-
-To change them, open **Settings** and set **Score targets** (a whole number from 0 to 100 for
-each score; **Use 90 for all** puts them back). They're kept in the tab, like the API key.
-SEO is compared without the aem.live noindex check, as for its colour. The colours stay the same
-(green from 90), and the Excel report is unchanged.
-
 **Field data:** when Google has real-visitor data for a page (from the Chrome UX Report), the
 Excel report adds it. New or low-traffic sites usually have none.
 
-![Scores for six EDS pages on Mobile: four tiles with the averages and how many pages meet the target, the SEO note, and the table, with the Performance scores under 90 ringed](screenshots/3-scores.png)
+![Scores for six EDS pages on Mobile: four tiles with the averages, the SEO note, and the table](screenshots/3-scores.png)
 
-![Settings: the API key with Remove key under it, Show the Core Web Vitals as columns in the results table, and Score targets (90 for each score, with Use 90 for all)](screenshots/6-settings.png)
+![Settings: the API key with Remove key under it, and Show the Core Web Vitals as columns in the results table](screenshots/6-settings.png)
 
 ## A page's details
 
@@ -253,8 +237,7 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 
 - The tool runs in your browser. Your file is read there and never uploaded anywhere.
 - The page addresses and your key go only to Google PageSpeed Insights, which loads each page.
-- Nothing is stored, apart from the key, your Settings (including the score targets) and the last
-  run, in this tab until you close it.
+- Nothing is stored, apart from the key and your Settings in this tab until you close it.
 
 ## Good to know
 

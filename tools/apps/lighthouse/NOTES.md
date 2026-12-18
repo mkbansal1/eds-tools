@@ -68,9 +68,8 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    (`.main`) and the **Settings** button are hidden until a valid key is saved (`showStep()`).
    **Settings** (gear, top right, `makeDialog('lh-settings')`): the key (filled in; **Remove the
    key** aborts a run, clears it and shows step 1) and "Show the Core Web Vitals … in the results
-   table" (`lh-settings`, `{ vitals, targets }`, vitals off by default) and **Score targets**
-   (see 10a). **Save** refuses an invalid key or target, stores them, and redraws the results.
-   All are kept in this tab only (the owner's choice).
+   table" (`lh-settings`, `{ vitals }`, off by default). **Save** refuses an invalid key, stores
+   both, and redraws the results. Both are kept in this tab only (the owner's choice).
 1. **Input** (the owner's decision, Dec 2026: pasted text or a CSV file, **commas only**):
    - **CSV upload** (`scripts/csv.js`): `.csv` files only (others get a message to save as CSV
      (Comma delimited) from Excel). RFC 4180: quoted fields may hold commas, line breaks and
@@ -236,13 +235,11 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
 10. **Sorting and filtering** (the owner's ask, Dec 2026), in `renderResults`, for the device
    on screen:
    - Each finished row becomes an item (`items`): `failed` (pairs: not `Success`), `below`
-     (a rating under its score target, `belowTarget`: SEO without the noindex check; pairs:
-     the EDS page), `worse` (pairs:
+     (a rating under 90: SEO without the noindex check; pairs: the EDS page), `worse` (pairs:
      a score change rated `worse`, beyond the 2-point noise), `text` (its addresses) and
      `value(key)` for the sort (the EDS value for pairs; none for a failed row).
    - `state.view = { filter, query, sort: { key, order } }`, shared by both devices.
-     **Chips** (`.filter-chip`, `aria-pressed`, with counts): All, Below target (id `below`;
-     its tooltip lists the targets), EDS worse than
+     **Chips** (`.filter-chip`, `aria-pressed`, with counts): All, Below 90, EDS worse than
      Live (pairs only), Not fully scored / Couldn't be scored. **Filter by address**
      (`.filter-search`) matches part of an address. "3 of 12 pages" shows when some are
      hidden; none left: "No pages match. Show all". The failed-rows note has **Show them**.
@@ -252,18 +249,6 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    - Typing in the box redraws only the table (`drawTable`); a redraw while rows arrive keeps
      the box's focus and caret. A new run keeps the sort and resets the filter and the box.
      Excel always has every page.
-10a. **Score targets** (the owner's ask, 18 Dec): one per score, `lh-settings.targets`
-   (`{ performance, accessibility, 'best-practices', seo }`), whole numbers 0 to 100, 90 by
-   default (`DEFAULT_TARGET`; `targetsOf(settings)` fills missing or invalid ones). Compared with
-   the rating (`ratingOf`: SEO without the aem.live noindex check); pairs: the EDS score only.
-   A score under its target: the badge gets `.miss` (an inset ring in its own colour, a title
-   "Below your target of N", a visually hidden ", below target") (`markTarget`). The score
-   headers add "target N" (`.target-head`); each tile adds "N of M meet the target (T)"
-   (`meetLine`; pairs: "… EDS pages …"), bold (`.short`) when some don't. In Settings: a
-   **Score targets** section, four number fields (`#lh-target-<key>`) in a grid (2 columns
-   under 600px), one message line (`#lh-target-msg`, "Performance: use a whole number from 0 to
-   100.", focus on the field, `aria-invalid`) and **Use 90 for all**. The colours (good from
-   90) and the Excel report don't change.
 11. **Kept after a reload** (`resultsStore`, `sessionStorage` `lh-results`, version 1): the
    run's mode, list, file name, devices, results, device on screen, view, phase, start time
    and duration. Saved a second after each result or view change (`saveSoon`), at once at the
@@ -385,8 +370,7 @@ storage, they last until the page is reloaded.
     rows each), the CSV columns table, "Before you run"; footer action **Download sample CSV**;
   - **Google PageSpeed Insights API key** (the (i) by the key, labelled "About the API key"):
     three steps to get a key and the quota, "Keep it secure"; footer action **Get an API key**.
-  The same builder makes **Settings** (gear icon; sections API key, Results table and Score
-  targets; footer
+  The same builder makes **Settings** (gear icon; sections API key and Results table; footer
   **Save**) and the error popup.
   Plain, professional wording; keep them short and in step with the code. Not used: Invoker Commands (`commandfor`), which need Safari 26.2 or a
   third-party polyfill.
@@ -470,17 +454,11 @@ storage, they last until the page is reloaded.
   - sorting and filtering, and a reload (`test/sort-test.js`, a mocked pairs run on both
     devices): Performance worst first / best first / list order (`aria-sort`, the next
     action as the tooltip), the page name Z to A, failed rows last; the chips' counts and
-    rows (Below target, EDS worse than Live, Not fully scored, also from the note's Show them);
+    rows (Below 90, EDS worse than Live, Not fully scored, also from the note's Show them);
     the address box, no match and Show all; after a reload the same rows, view, device, bar
     ("run at"), form (list and devices), details and Excel; a run too big for the storage
     (setItem refusing the details): kept without them, the popup says so; a reload during a
     run: "Interrupted", the finished rows. Every other test removes the kept run first;
-  - score targets (`test/targets-test.js`, mocked EDS pages at Performance 95, 70 and 88):
-    with the defaults "target 90" in each header, /b and /c ringed with their title, the tile
-    "1 of 3 meet the target (90)" in bold, Below target 2; Settings has the three sections, 120
-    refused (dialog open, the message, `aria-invalid`, focus on the field); Performance 80
-    saved: only /b ringed, "2 of 3", Below target shows /b; **Use 90 for all** fills 90; a
-    reload keeps the targets; a pairs run: "2 of 3 EDS pages meet the target (80)";
   - in a frame (an iframe on a test page): `html.in-frame`, and the form works;
   - 375px wide: no sideways scrolling.
 - **Real run:** with a real key on public made-up or own pages, both strategies; open the Excel
@@ -524,11 +502,8 @@ column; device-labelled results (Mobile indigo, Desktop cyan, a fade on switch);
 score in the comparison; Settings' key field without × and Remove key as a link. Then: **Run
 analysis** at the bottom right of the form; the form folds into a run bar while it runs (what,
 how far, time left; Edit pages after); a Mobile / Desktop switch in the details popup when both
-ran; no links out of the results table (the ↗ is gone). Then: sorting by column and filters
-(Below target, EDS worse than Live, not scored, by address); the last run kept in the tab
-across a reload. Then: **score targets** in Settings (90 by default; ringed scores, "target N"
-headers, "N of M meet the target" tiles, the Below target filter). Find pages automatically
-was not built (the owner's choice: browsers can't read another site's query-index or sitemap).
+ran; no links out of the results table (the ↗ is gone). Then: sorting by column and filters (Below 90, EDS worse than Live, not
+scored, by address); the last run kept in the tab across a reload.
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the

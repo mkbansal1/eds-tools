@@ -1364,14 +1364,6 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   outline-offset: 1px;
 }
 
-/* score targets: a score under its target has a ring; the tiles say how many meet it */
-.lhx .lhx-badge.miss { box-shadow: inset 0 0 0 1.5px currentcolor; }
-
-.lhx .tile-target.short {
-  color: var(--s2-gray-900);
-  font-weight: 700;
-}
-
 /* a column header that sorts the table */
 .lhx button.sort-btn {
   display: inline-flex;
@@ -1404,10 +1396,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   align-items: center;
 }
 
-.lhx .score-head .sort-arrow {
-  grid-column: 2;
-  grid-row: 1 / span 3;
-}
+.lhx .score-head .sort-arrow { grid-area: 1 / 2 / 3 / 3; }
 
 /* a button that reads as a link, inside a line of text */
 .lhx button.inline-link {
@@ -2227,57 +2216,6 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 }
 
 .lhx-dialog .lhx-check-note { margin: 0 0 0 24px; }
-
-/* Settings: a target per score */
-.lhx-dialog .lhx-section-note {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.lhx-dialog .target-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.lhx-dialog .target-field {
-  display: grid;
-  gap: 4px;
-  color: var(--s2-gray-800);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 16px;
-}
-
-.lhx-dialog .target-input {
-  width: 100%;
-  height: 32px;
-  box-sizing: border-box;
-  padding: 0 8px;
-  border: 1px solid var(--s2-gray-300);
-  border-radius: 8px;
-  background: #fff;
-  color: var(--s2-gray-1000);
-  font: 14px/20px var(--font);
-}
-
-.lhx-dialog .target-input[aria-invalid="true"] { border-color: var(--bad-ink); }
-
-.lhx-dialog .target-input:focus-visible {
-  outline: 2px solid var(--s2-blue-900);
-  outline-offset: 1px;
-}
-
-.lhx-dialog .target-msg {
-  margin: 0;
-  color: var(--bad-ink);
-}
-
-@media (width < 600px) {
-  .lhx-dialog .target-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 .lhx-dialog .link-btn {
   flex: none;

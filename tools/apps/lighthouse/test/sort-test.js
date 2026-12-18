@@ -77,7 +77,7 @@ async (page) => {
   out.pageZA = (await table()).rows;
   await page.click('.cmp-table .sort-btn:has-text("Page")');
 
-  // 3. filters: below target, EDS worse than Live, not fully scored (and the note's shortcut)
+  // 3. filters: below 90, EDS worse than Live, not fully scored (and the note's shortcut)
   await page.click('.filter-chip[data-filter="below"]');
   out.below = await table();
   await page.click('.filter-chip[data-filter="worse"]');
@@ -95,7 +95,7 @@ async (page) => {
   out.showAll = await table();
   out.searchCleared = await page.inputValue('.filter-search');
 
-  // 5. a view to keep: Desktop, worst Performance first, below target
+  // 5. a view to keep: Desktop, worst Performance first, below 90
   await page.click('.device-tab:has-text("Desktop")');
   await page.click('.cmp-table .sort-btn:has-text("Performance")');
   await page.click('.filter-chip[data-filter="below"]');
