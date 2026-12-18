@@ -232,7 +232,33 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      is a link in the popup's header. Rows with no scored page open the error popup instead.
      `failed(page, device)` returns what to show for a page that failed (`failedDetails`: the
      error facts and what to do).
-10. **Excel:** on **Download Excel**, `scripts/excel.js` and ExcelJS load (the button shows
+10. **Sorting and filtering** (the owner's ask, Dec 2026), in `renderResults`, for the device
+   on screen:
+   - Each finished row becomes an item (`items`): `failed` (pairs: not `Success`), `below`
+     (a rating under 90: SEO without the noindex check; pairs: the EDS page), `worse` (pairs:
+     a score change rated `worse`, beyond the 2-point noise), `text` (its addresses) and
+     `value(key)` for the sort (the EDS value for pairs; none for a failed row).
+   - `state.view = { filter, query, sort: { key, order } }`, shared by both devices.
+     **Chips** (`.filter-chip`, `aria-pressed`, with counts): All, Below 90, EDS worse than
+     Live (pairs only), Not fully scored / Couldn't be scored. **Filter by address**
+     (`.filter-search`) matches part of an address. "3 of 12 pages" shows when some are
+     hidden; none left: "No pages match. Show all". The failed-rows note has **Show them**.
+   - **Headers sort** (`sortHeader`, a button in each `th`, `aria-sort`): worst first, best
+     first, back to the list's order (`SORT_CYCLE`). Scores and the name go up for worst
+     first (A to Z), timings down (`sortAscending`); rows without the value stay last.
+   - Typing in the box redraws only the table (`drawTable`); a redraw while rows arrive keeps
+     the box's focus and caret. A new run keeps the sort and resets the filter and the box.
+     Excel always has every page.
+11. **Kept after a reload** (`resultsStore`, `sessionStorage` `lh-results`, version 1): the
+   run's mode, list, file name, devices, results, device on screen, view, phase, start time
+   and duration. Saved a second after each result or view change (`saveSoon`), at once at the
+   start and end of a run (`saveNow`) and on `pagehide`. If it doesn't fit, it is saved again
+   without the details (`details: null, detailsDropped: true`: the popup shows the scores and
+   says why); if that fails too, nothing is kept. An error that stops the run clears it. On
+   load the run comes back: the bar ("Compared … · run at 14:05", or "Interrupted: … done
+   before the page was reloaded"), the results, and the list (`listText`) and devices in the
+   form; live-only lists (from a CSV) don't refill the box.
+12. **Excel:** on **Download Excel**, `scripts/excel.js` and ExcelJS load (the button shows
    "Preparing Excel…"); if that fails, a message says so and the button comes back.
 
 No library reads the input (SheetJS was removed in Dec 2026, then Excel input altogether).
@@ -425,6 +451,14 @@ storage, they last until the page is reloaded.
     0 of 12 scores done · about 1 min left"); after Cancel the bar says "Cancelled: …" and
     **Edit pages** brings the form back with **Run analysis** enabled. Tests that change the
     list after a run click **Edit pages** first (`openForm`);
+  - sorting and filtering, and a reload (`test/sort-test.js`, a mocked pairs run on both
+    devices): Performance worst first / best first / list order (`aria-sort`, the next
+    action as the tooltip), the page name Z to A, failed rows last; the chips' counts and
+    rows (Below 90, EDS worse than Live, Not fully scored, also from the note's Show them);
+    the address box, no match and Show all; after a reload the same rows, view, device, bar
+    ("run at"), form (list and devices), details and Excel; a run too big for the storage
+    (setItem refusing the details): kept without them, the popup says so; a reload during a
+    run: "Interrupted", the finished rows. Every other test removes the kept run first;
   - in a frame (an iframe on a test page): `html.in-frame`, and the form works;
   - 375px wide: no sideways scrolling.
 - **Real run:** with a real key on public made-up or own pages, both strategies; open the Excel
@@ -438,7 +472,10 @@ storage, they last until the page is reloaded.
 
 ## 9. Known limitations
 
-- The tab must stay open; a closed tab can't resume.
+- The tab must stay open while it runs; a reload keeps what had finished (shown as
+  interrupted) but doesn't resume the run.
+- Results are kept in the tab's `sessionStorage` (about 5 MB per site): a page's details take
+  about 25 KB, so past about 200 page × device results only the scores are kept.
 - About 13 s per request, 2 at a time: 100 URLs on both strategies take 25 to 30 minutes.
 - Google's quota: 25,000 requests a day per project.
 - Input is pasted text or a comma-separated CSV file only; pages must be public; it doesn't
@@ -463,7 +500,8 @@ column; device-labelled results (Mobile indigo, Desktop cyan, a fade on switch);
 score in the comparison; Settings' key field without × and Remove key as a link. Then: **Run
 analysis** at the bottom right of the form; the form folds into a run bar while it runs (what,
 how far, time left; Edit pages after); a Mobile / Desktop switch in the details popup when both
-ran; no links out of the results table (the ↗ is gone).
+ran; no links out of the results table (the ↗ is gone). Then: sorting by column and filters (Below 90, EDS worse than Live, not
+scored, by address); the last run kept in the tab across a reload.
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the

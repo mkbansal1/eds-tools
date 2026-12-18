@@ -24,7 +24,8 @@ tests, screenshots, commit messages).
 | DA Marketplace listing | **Not submitted** (ask the owner first). Entry text in `tools/apps/lighthouse/NOTES.md`. |
 | Last reported issue | A 404 EDS page showed scores → fixed (page error statuses now fail the row). Waiting for the owner to re-run. |
 | Earlier feature (17 Dec) | **A page's details**: selecting a row opens a popup with Lighthouse's details and actionable next steps, including Edge Delivery Services tips (`scripts/details.js`). Tested with Lighthouse's sample report; not yet with a real run. |
-| Latest round (18 Dec, second) | **Run analysis** at the bottom right of the form; while running the form **folds into a run bar** ("Analyzing 7 pages on Mobile & Desktop…", scores done, time left, progress; Cancel; after the run "Compared … in 1 min 32 s" and **Edit pages**); the details popup has a **Mobile / Desktop** switch when both ran (keeps the page and tab); **no links out** of the results table (the ↗ is gone; the path opens the details, the address is linked in the popup header); one spinner only; focus kept on the bar. All tests pass (mocks). |
+| Latest round (18 Dec, third) | **Sort and filter** the results table (click a header: worst first, best first, list order; chips Below 90 / EDS worse than Live / Not fully scored with counts; Filter by address; "Show them" in the failed-rows note) and **keep the last run after a reload** (sessionStorage: results, view, device, form; "Interrupted" if the reload stopped a run; too big → scores without details). All 10 tests pass (mocks). |
+| Round of 18 Dec (second) | **Run analysis** at the bottom right of the form; while running the form **folds into a run bar** ("Analyzing 7 pages on Mobile & Desktop…", scores done, time left, progress; Cancel; after the run "Compared … in 1 min 32 s" and **Edit pages**); the details popup has a **Mobile / Desktop** switch when both ran (keeps the page and tab); **no links out** of the results table (the ↗ is gone; the path opens the details, the address is linked in the popup header); one spinner only; focus kept on the bar. All tests pass (mocks). |
 | Round of 18 Dec | Settings: no × in the key field, **Remove key** a link under it, clearer vitals note; form in one column; device-labelled results (colour, heading, fade); comparison table with one cell per score. All tests pass (mocks). |
 | Round of 17 Dec | **Setup step and Settings; clearer results**: the key first (step 1), then the form; Settings (gear, top right) to change/remove the key and to show the Core Web Vitals columns (off by default); Mobile/Desktop switch only when both ran (else a label); one loader, tiles at the end, no colour bar; no Status column (the reason is in the row; no (i)); SEO on aem.live rated without the noindex check, also in the comparison. All tests pass (mocks). |
 | Context and tests | `notes.md` (this file), `tools/apps/lighthouse/test/` (the test scripts) and the `.eslintignore` / `.hlxignore` lines that ignore the test folder are committed on `mkbansal1-patch-1` (part of PR #2). |
@@ -156,7 +157,12 @@ Incorporated"), as `adobe-rnd/aem-apps` requires.
    tab; with both devices a **Mobile / Desktop** switch (keeps the page and tab); **Open in
    PageSpeed Insights** in the footer. The table has no links out: the page's address is linked
    in the popup header.
-8. **Excel:** `scripts/excel.js` + ExcelJS load on click; a styled workbook downloads
+8. **Sort and filter:** column headers sort (worst first → best first → list order); chips
+   above the table (All, Below 90, EDS worse than Live, Not fully scored, with counts) and
+   **Filter by address**; for the device on screen; Excel always has every page.
+9. **Reload:** the last run of the tab comes back (results, view, device, the list in the
+   form); a run the reload stopped is "Interrupted"; too big for the storage → scores only.
+10. **Excel:** `scripts/excel.js` + ExcelJS load on click; a styled workbook downloads
    (`<list name>_lighthouse_results.xlsx`).
 
 ---
@@ -336,6 +342,8 @@ documented error formats; verified with mocks only.)
 | Run button | At the **bottom right** of the form, on the Devices line (owner, 18 Dec). |
 | While running | The form **folds into a run bar** (owner's idea, agent's design): what runs, scores done, time left, progress, Cancel; after: what was scored, how long, **Edit pages**. |
 | Details devices | With both devices, the popup has a **Mobile / Desktop** switch (owner, 18 Dec); it keeps the page and the tab. |
+| Sort / filter | Asked 18 Dec: header sort (worst → best → list order), chips Below 90 / EDS worse / not scored, an address box (agent's design). A new run resets the filter, keeps the sort. |
+| Keep after reload | Asked 18 Dec: **sessionStorage** like the key (this tab only), not IndexedDB; scores without details when too big (agent's call). |
 | Links in the table | **Removed** (owner asked "do we need this link?"): the ↗ suggested a new window; the address is linked in the popup header. |
 
 ### Notable problems found and fixed along the way
@@ -367,10 +375,11 @@ key, no quota). Dummy key: `'AIza' + 'X'.repeat(35)`.
 | `input-test.js` | Paste rules, sample download/upload, CSV uploads (.xlsx refused, semicolons, quotes), Grammarly attribute, both help popups (the key's from step 1; modal, Esc, backdrop, ×, focus back). |
 | `validate-test.js` | EDS rule cases, pair layouts, CSV line numbers, live-only CSV, key messages, run hint, run-stopping errors (bad key, referrer, API disabled). |
 | `stream-test.js` | Rows as they arrive (fast and slow pages), the placeholder and a single spinner, focus on Cancel then Edit pages, Download disabled, no retries, red/orange rows (reason in the row), the half-failed pair's details (error on the EDS tab, scores on Live), the failed pair's popup, Cancel. |
+| `sort-test.js` | Sorting (worst/best/list order, aria-sort, failed last), the chips and the address box, Show them, then a reload: the same view, bar, form, details, Excel; too big for storage (scores only, popup note); a reload during a run (Interrupted). |
 | `status-test.js` | 404 via `http-status-code`/`network-requests`, 404 via run warning, `runtimeError` with status 500, 503 → failed; redirect and normal page scored. |
 | `details-test.js` | The details panel, the popup's Mobile / Desktop switch (keeps the page and tab) and no links out of the table, on Lighthouse's sample report (download `https://raw.githubusercontent.com/GoogleChrome/lighthouse/main/core/test/results/sample_v2.json` to `migration-work/lighthouse-fixtures/lhr-sample.json` first; that folder is excluded from git). |
 | `grow-test.js` | The Pages box grows 4 → 12 lines, and the no-`field-sizing` fallback. |
-| `shots.js` | Makes the README screenshots 0-setup, 1-form, 2-compare (both devices: the switch), 3-scores (one device: the label) and 6-settings in `/tmp/playwright/lh-shots` (copy them into `screenshots/`; 5-details is `details-test`'s `details-devices.png`; 4-help is taken by hand). Tests that change the list after a run click **Edit pages** first (`openForm`). Every test except `flow-test`/`input-test`/`shots` saves the dummy key in step 1 if it's shown. |
+| `shots.js` | Makes the README screenshots 0-setup, 1-form, 2-compare (both devices: the switch), 3-scores (one device: the label) and 6-settings in `/tmp/playwright/lh-shots` (copy them into `screenshots/`; 5-details is `details-test`'s `details-devices.png`; 4-help is taken by hand). Tests that change the list after a run click **Edit pages** first (`openForm`). Every test except `flow-test`/`input-test`/`shots` saves the dummy key in step 1 if it's shown and first removes the run kept in the tab (`lh-results`). |
 
 Run: start the local preview (`npx -y @adobe/aem-cli up`), copy a script to `/tmp/playwright/`,
 call `browser_run_code_unsafe` with `filename`, read the JSON result, close the browser.
@@ -414,8 +423,7 @@ call `browser_run_code_unsafe` with `filename`, read the JSON result, close the 
 3. Owner confirms the Pages box works in a normal window.
 4. Test in Experience Workspace (`?ref=mkbansal1-patch-1`).
 5. Merge PR #2 (owner).
-6. Ideas the owner may pick (suggested 18 Dec, not built): keep the last results across a
-   reload (sessionStorage); sort and filter the table (worst first, failed only); run each page
+6. Ideas the owner may pick (suggested 18 Dec; sort/filter and keep-after-reload built 18 Dec): run each page
    2–3 times and show the median (Lighthouse scores vary ±5–10); discover pages from the site's
    `query-index.json` or sitemap; score targets (for example Performance ≥ 90) highlighted;
    CSV export next to Excel; compare against the production domain once it's live (no noindex

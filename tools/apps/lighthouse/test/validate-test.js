@@ -22,6 +22,9 @@ async (page) => {
     };
   });
   await page.goto('http://localhost:3000/tools/apps/lighthouse/lighthouse.html');
+  // start without the results an earlier test kept in this tab
+  await page.evaluate(() => sessionStorage.removeItem('lh-results'));
+  await page.reload();
   // step 1: the API key (kept for the tab, so it may already be set)
   if (await page.isVisible('#lh-key')) {
     await page.fill('#lh-key', 'AIza' + 'X'.repeat(35));

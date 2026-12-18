@@ -8,7 +8,7 @@ and Desktop, and shows the four scores (Performance, Accessibility, Best Practic
 Core Web Vitals behind them. Give it a site's live pages next to their Edge Delivery Services
 (EDS) versions, and it shows how much each page improved.
 
-![Lighthouse Scores comparing five live pages with their EDS versions: the folded form ("Compared 5 page pairs on Mobile & Desktop", Edit pages), the Mobile / Desktop switch, the "Mobile results" heading, four score tiles with the change, and one row per page with the EDS score, the live score and the change](screenshots/2-compare.png)
+![Lighthouse Scores comparing five live pages with their EDS versions: the folded form ("Compared 5 page pairs on Mobile & Desktop", Edit pages), the Mobile / Desktop switch, the "Mobile results" heading, four score tiles with the change, the filters (All, Below 90, EDS worse than Live, Not fully scored, Filter by address), sortable column headers, and one row per page with the EDS score, the live score and the change](screenshots/2-compare.png)
 
 ## Open it
 
@@ -48,10 +48,24 @@ You need:
    [A page's details](#a-pages-details)). A row that couldn't be scored is red and says why in
    place of its scores, for example "404 · Page not found": select it for the details and what
    to do.
-6. Click **Download Excel** for the report (available when the run ends).
+6. **Sort and filter the table.** Click a column header to sort by it: worst first, then best
+   first, then back to your list's order (the page name sorts A to Z). Above the table, show
+   only the pages **Below 90** (any score under 90; SEO without the aem.live noindex check),
+   only the pairs where **EDS is worse than Live**, or only the rows that **couldn't be
+   scored**, each with its count; or type part of an address in **Filter by address**. The
+   filters and the sort apply to both devices; a new run shows all its rows again.
+7. Click **Download Excel** for the report (available when the run ends). It always has every
+   page, whatever the table shows.
 
 Each page takes about 13 seconds, two at a time: 30 pages on Mobile and Desktop take about
 8 minutes. Keep the tab open while it runs.
+
+**After a reload** the last run of the tab comes back: the results, the device, the sort and
+filters, and the list and devices in the form (**Edit pages**), with the time it ran. A run
+the reload stopped shows what had finished, marked "Interrupted". Closing the tab forgets
+it, like the API key. A very big run (hundreds of pages and devices) may not fit in the
+tab's storage: then the scores are kept but not the pages' details, and the details popup
+says so.
 
 ![Step 1: set up your API key, with Save and continue and a link to get a key](screenshots/0-setup.png)
 

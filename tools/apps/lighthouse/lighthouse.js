@@ -107,6 +107,66 @@ function storeSettings(value) {
   }
 }
 
+// The last run's results, kept in this tab so a reload shows them again. A page's details take
+// about 25 KB; when the whole run doesn't fit in the tab's storage, the scores are kept without
+// the details (the popup then says so).
+const RESULTS_STORE = 'lh-results';
+const resultsStore = {
+  load() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(RESULTS_STORE));
+      return saved?.v === 1 && saved.pairs?.length ? saved : null;
+    } catch (e) {
+      return null;
+    }
+  },
+  // 'full', 'lite' (without the details) or 'none'
+  save(data) {
+    try {
+      sessionStorage.setItem(RESULTS_STORE, JSON.stringify(data));
+      return 'full';
+    } catch (e) {
+      // too big (or storage blocked): try without the details
+    }
+    const results = Object.fromEntries(Object.entries(data.results).map(([k, r]) => [
+      k, r.details ? { ...r, details: null, detailsDropped: true } : r,
+    ]));
+    try {
+      sessionStorage.setItem(RESULTS_STORE, JSON.stringify({ ...data, results }));
+      return 'lite';
+    } catch (e) {
+      this.clear();
+      return 'none';
+    }
+  },
+  clear() {
+    try {
+      sessionStorage.removeItem(RESULTS_STORE);
+    } catch (e) {
+      // storage blocked: nothing was stored
+    }
+  },
+};
+
+// The list as it would be pasted: "live,EDS" or one address per line.
+const listText = (pairs) => pairs
+  .map((p) => (p.source && p.eds ? `${p.source},${p.eds}` : p.eds || p.source))
+  .join('\n');
+
+// "14:05", or "12 Dec, 14:05" on another day
+function runTime(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString()
+    ? time : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`;
+}
+
+// one job per unique address and device, address by address
+const jobsFor = (pairs, strategies) => [
+  ...new Set(pairs.flatMap((p) => [p.source, p.eds]).filter(Boolean)),
+].flatMap((url) => strategies.map((strategy) => ({ url, strategy })));
+
 const failure = (fields) => ({ status: 'failed', timestamp: new Date().toISOString(), ...fields });
 
 // Spaces request starts.
@@ -728,7 +788,54 @@ const pairReason = (r) => [['Live', r.liveResult], ['EDS', r.edsResult]]
   .map(([who, rec]) => `${who}: ${shortReason(rec)}`)
   .join(' · ');
 
-// opts: { opener(r), onError(r), vitals }
+// Sorting the results table: by a column, worst first, then best first, then the list's order.
+// Scores and the page name sort up for "worst first" (A to Z for the name); timings sort down.
+const SORT_CYCLE = { '': 'worst', worst: 'best', best: '' };
+const isTiming = (key) => METRIC_KEYS.some(([k]) => k === key);
+const sortAscending = (sort) => (sort.order === 'worst') !== isTiming(sort.key);
+
+// The rows in the sort's order; a row without the value (not scored) goes last either way.
+function sortRows(items, sort) {
+  if (!sort?.key || !sort.order) return items;
+  const up = sortAscending(sort) ? 1 : -1;
+  return [...items].sort((a, b) => {
+    const x = a.value(sort.key);
+    const y = b.value(sort.key);
+    const missing = (v) => v === null || v === undefined || v === '';
+    if (missing(x) || missing(y)) return Number(missing(x)) - Number(missing(y));
+    return (typeof x === 'string' ? x.localeCompare(y) : x - y) * up;
+  });
+}
+
+// A header cell that sorts the table (opts.sort: { key, order }; opts.onSort(key)).
+function sortHeader(th, key, opts) {
+  if (!opts.onSort) return th;
+  const on = opts.sort?.key === key && opts.sort.order;
+  const page = key === 'page';
+  const words = (order) => {
+    if (page) return order === 'worst' ? 'A to Z' : 'Z to A';
+    return `${order} first`;
+  };
+  const b = el('button', 'sort-btn');
+  b.type = 'button';
+  b.dataset.focusKey = `sort-${key}`;
+  b.append(...th.childNodes);
+  const arrow = el('span', `sort-arrow${on ? ' on' : ''}`);
+  arrow.setAttribute('aria-hidden', 'true');
+  if (on) arrow.textContent = sortAscending(opts.sort) ? '\u25b2' : '\u25bc';
+  else arrow.textContent = '\u2195';
+  b.append(arrow);
+  if (on) b.append(el('span', 'visually-hidden', `, sorted ${words(opts.sort.order)}`));
+  const next = SORT_CYCLE[on ? opts.sort.order : ''];
+  b.title = next ? `Sort ${words(next)}` : 'Back to the list\'s order';
+  b.addEventListener('click', () => opts.onSort(key));
+  if (on) th.setAttribute('aria-sort', sortAscending(opts.sort) ? 'ascending' : 'descending');
+  th.classList.add('sortable');
+  th.append(b);
+  return th;
+}
+
+// opts: { opener(r), onError(r), vitals, sort, onSort(key) }
 function drawPairs(tableWrap, rows, opts) {
   const th = (text, rowSpan, colSpan, cls = '') => {
     const e = el('th', cls, text);
@@ -738,13 +845,15 @@ function drawPairs(tableWrap, rows, opts) {
   };
   // one column per score: the EDS score, with the live score and the change under it
   const top = el('tr');
-  top.append(th('Page', 0, 0, 'page-head'));
-  SCORE_KEYS.forEach(([, name]) => {
+  top.append(sortHeader(th('Page', 0, 0, 'page-head'), 'page', opts));
+  SCORE_KEYS.forEach(([key, name]) => {
     const h = th('', 0, 0, 'score-head');
     h.append(el('span', 'score-head-name', name), el('span', 'score-head-sub', 'EDS · vs Live'));
-    top.append(h);
+    top.append(sortHeader(h, key, opts));
   });
-  if (opts.vitals) METRIC_KEYS.forEach(([, name]) => top.append(th(name)));
+  if (opts.vitals) {
+    METRIC_KEYS.forEach(([key, name]) => top.append(sortHeader(th(name), key, opts)));
+  }
   const thead = el('thead');
   thead.append(top);
   const cells = SCORE_KEYS.length + (opts.vitals ? METRIC_KEYS.length : 0);
@@ -1013,14 +1122,14 @@ function listTiles(tiles, state, active) {
   });
 }
 
-// opts: { opener(row), onError(row), vitals }
+// opts: { opener(row), onError(row), vitals, sort, onSort(key) }
 function drawList(tableWrap, state, active, rows, opts) {
   const table = el('table');
   const thead = el('thead');
   const head = el('tr');
   const metrics = opts.vitals ? METRIC_KEYS : [];
-  ['Page', ...SCORE_KEYS.map(([, n]) => n), ...metrics.map(([, n]) => n)]
-    .forEach((c) => head.append(el('th', '', c)));
+  [['page', 'Page'], ...SCORE_KEYS, ...metrics]
+    .forEach(([key, name]) => head.append(sortHeader(el('th', '', name), key, opts)));
   thead.append(head);
   const body = el('tbody');
   rows.forEach((row) => {
@@ -1092,6 +1201,7 @@ function renderResults(container, state, phase) {
   const prevScroll = container.querySelector('.table-wrap')?.scrollLeft || 0;
   const focusKey = container.contains(document.activeElement)
     ? document.activeElement.dataset.focusKey : '';
+  const caret = focusKey === 'search' ? document.activeElement.selectionStart : null;
   container.textContent = '';
   const running = phase === 'running';
   const active = state.active || state.strategies[0];
@@ -1116,6 +1226,7 @@ function renderResults(container, state, phase) {
         state.active = s;
         state.switched = true;
         renderResults(container, state, phase);
+        state.onViewChange?.();
       });
       devices.append(btn);
     });
@@ -1190,13 +1301,82 @@ function renderResults(container, state, phase) {
     view.append(tiles);
   }
 
-  const failedRows = done.filter(({ p, i }) => (pairs
-    ? comparison.strategies[active].rows[i].status !== 'Success'
-    : get(active, p.eds || p.source).status === 'failed')).length;
+  // what the filters and the sort need to know about each finished row
+  const items = done.map((d) => {
+    if (pairs) {
+      const r = comparison.strategies[active].rows[d.i];
+      const idx = (key, list) => list.findIndex(([k]) => k === key);
+      return {
+        d,
+        r,
+        failed: r.status !== 'Success',
+        // a score under 90 on the EDS page (SEO without the aem.live noindex check)
+        below: r.ratings.some((x) => typeof x.eds === 'number' && x.eds < 90),
+        worse: r.changes.some((c) => c.verdict === 'worse'),
+        text: `${r.source} ${r.eds}`.toLowerCase(),
+        value: (key) => {
+          if (key === 'page') return pathOf(r.eds);
+          if (r.status === 'Failed') return null;
+          const si = idx(key, SCORE_KEYS);
+          return si >= 0 ? r.scores[si].eds : r.vitals[idx(key, METRIC_KEYS)]?.eds;
+        },
+      };
+    }
+    const url = d.p.eds || d.p.source;
+    const res = get(active, url);
+    const failed = res.status === 'failed';
+    return {
+      d,
+      failed,
+      below: !failed && SCORE_KEYS.some(([k]) => {
+        const v = ratingOf(res, k);
+        return typeof v === 'number' && v < 90;
+      }),
+      worse: false,
+      text: url.toLowerCase(),
+      value: (key) => {
+        if (key === 'page') return pathOf(url);
+        if (failed) return null;
+        return res.scores?.[key] ?? res.metrics?.[key];
+      },
+    };
+  });
+  state.view = state.view || {
+    filter: 'all', query: '', sort: { key: '', order: '' },
+  };
+  const vw = state.view;
+  const FILTERS = [
+    ['all', 'All', () => true, ''],
+    ['below', 'Below 90', (it) => it.below, 'Pages with a score under 90 (SEO without the aem.live noindex check)'],
+    ...(pairs ? [['worse', 'EDS worse than Live', (it) => it.worse, 'Pairs where an EDS score is lower than the live one (beyond 2 points)']] : []),
+    ['failed', pairs ? 'Not fully scored' : 'Couldn\'t be scored', (it) => it.failed, ''],
+  ];
+  if (!FILTERS.some(([id]) => id === vw.filter)) vw.filter = 'all';
+  const failedRows = items.filter((it) => it.failed).length;
+
   let note = '';
-  if (phase === 'cancelled') note = `Cancelled: ${done.length} of ${state.pairs.length} ${unit} finished.`;
+  if (phase === 'cancelled') {
+    note = state.interrupted
+      ? `The page was reloaded during the run: ${done.length} of ${state.pairs.length} ${unit} finished.`
+      : `Cancelled: ${done.length} of ${state.pairs.length} ${unit} finished.`;
+  }
   if (!running && failedRows) note += `${note ? ' ' : ''}${failedRows} row${failedRows === 1 ? '' : 's'} couldn't be fully scored: select a row for the reason.`;
-  if (note) view.append(el('p', 'run-note', note));
+  if (note) {
+    const noteLine = el('p', 'run-note', note);
+    if (!running && failedRows && vw.filter !== 'failed') {
+      // a shortcut to the "couldn't be scored" filter
+      const only = el('button', 'inline-link', 'Show them');
+      only.type = 'button';
+      only.addEventListener('click', () => {
+        vw.filter = 'failed';
+        renderResults(container, state, phase);
+        container.querySelector('[data-filter="failed"]')?.focus();
+        state.onViewChange?.();
+      });
+      noteLine.append(' ', only);
+    }
+    view.append(noteLine);
+  }
   if (!running) {
     const seo = seoNote(state, get, true);
     if (seo) view.append(el('p', 'seo-note', seo));
@@ -1206,13 +1386,104 @@ function renderResults(container, state, phase) {
   }
 
   const tableWrap = el('div', 'table-wrap');
-  if (!done.length) {
-    tableWrap.append(el('p', 'waiting', running
-      ? 'The first results appear here in about 15 seconds.'
-      : 'No results.'));
-  } else if (pairs) {
-    const rows = done.map(({ i }) => comparison.strategies[active].rows[i]);
+  const changed = () => state.onViewChange?.();
+  const sortOpts = {
+    sort: vw.sort,
+    onSort: (key) => {
+      const order = SORT_CYCLE[vw.sort.key === key ? vw.sort.order : ''];
+      // changed in place: the header cells read the same object
+      Object.assign(vw.sort, { key: order ? key : '', order });
+      // eslint-disable-next-line no-use-before-define
+      drawTable();
+      tableWrap.querySelector(`[data-focus-key="sort-${key}"]`)?.focus();
+      changed();
+    },
+  };
+
+  // Filters above the table: chips with their counts, and a box to filter by address
+  const filterBar = el('div', 'filter-bar');
+  const chips = el('div', 'filter-chips');
+  chips.setAttribute('role', 'group');
+  chips.setAttribute('aria-label', 'Show');
+  const count = el('span', 'filter-count');
+  const search = el('input', 'filter-search');
+  search.type = 'search';
+  search.placeholder = 'Filter by address';
+  search.setAttribute('aria-label', 'Filter by address');
+  search.dataset.focusKey = 'search';
+  search.value = vw.query;
+  search.autocomplete = 'off';
+  search.spellcheck = false;
+
+  const drawTable = () => {
+    tableWrap.textContent = '';
+    const test = FILTERS.find(([id]) => id === vw.filter)[2];
+    const q = vw.query.trim().toLowerCase();
+    const shown = sortRows(items.filter((it) => test(it) && (!q || it.text.includes(q))), vw.sort);
+    count.textContent = shown.length === items.length ? '' : `${shown.length} of ${items.length} ${unit}`;
+    if (!done.length) {
+      tableWrap.append(el('p', 'waiting', running
+        ? 'The first results appear here in about 15 seconds.'
+        : 'No results.'));
+      return;
+    }
+    if (!shown.length) {
+      const none = el('p', 'waiting');
+      const all = el('button', 'inline-link', 'Show all');
+      all.type = 'button';
+      all.dataset.focusKey = 'show-all';
+      all.addEventListener('click', () => {
+        vw.filter = 'all';
+        vw.query = '';
+        search.value = '';
+        // eslint-disable-next-line no-use-before-define
+        pressChips();
+        drawTable();
+        chips.querySelector('[data-filter="all"]')?.focus();
+        changed();
+      });
+      none.append(`No ${unit} match. `, all);
+      tableWrap.append(none);
+      return;
+    }
+    if (pairs) {
+      // eslint-disable-next-line no-use-before-define
+      drawPairsTable(shown.map((it) => it.r));
+    } else {
+      // eslint-disable-next-line no-use-before-define
+      drawListTable(shown.map((it) => it.d));
+    }
+  };
+  const pressChips = () => chips.querySelectorAll('button').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.filter === vw.filter));
+  });
+  FILTERS.forEach(([id, label, test, tip]) => {
+    const b = el('button', 'filter-chip');
+    b.type = 'button';
+    b.dataset.filter = id;
+    b.dataset.focusKey = `filter-${id}`;
+    if (tip) b.title = tip;
+    b.append(label, el('span', 'filter-num', String(items.filter(test).length)));
+    b.addEventListener('click', () => {
+      vw.filter = id;
+      pressChips();
+      drawTable();
+      changed();
+    });
+    chips.append(b);
+  });
+  pressChips();
+  search.addEventListener('input', () => {
+    vw.query = search.value;
+    drawTable();
+    changed();
+  });
+  filterBar.append(chips, count, search);
+  if (done.length) view.append(filterBar);
+
+  const drawPairsTable = (rows) => {
     drawPairs(tableWrap, rows, {
+      ...sortOpts,
       vitals,
       opener: (r) => () => openDetails({
         title: pathOf(r.eds),
@@ -1230,9 +1501,11 @@ function renderResults(container, state, phase) {
         active,
       ),
     });
-  } else {
-    const label = state.mode === 'source' ? 'Live page' : 'EDS page';
-    drawList(tableWrap, state, active, done, {
+  };
+  const label = state.mode === 'source' ? 'Live page' : 'EDS page';
+  const drawListTable = (rows) => {
+    drawList(tableWrap, state, active, rows, {
+      ...sortOpts,
       vitals,
       opener: ({ p }) => {
         const url = p.eds || p.source;
@@ -1248,10 +1521,16 @@ function renderResults(container, state, phase) {
         showRowError([{ label: 'Page', url, rec: get(active, url) }], active);
       },
     });
-  }
+  };
+  drawTable();
   view.append(tableWrap);
   tableWrap.scrollLeft = prevScroll;
-  if (focusKey) container.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
+  if (focusKey) {
+    const target = container.querySelector(`[data-focus-key="${focusKey}"]`);
+    target?.focus();
+    // typing in the filter box while rows arrive: keep the caret where it was
+    if (target === search && caret !== null) search.setSelectionRange(caret, caret);
+  }
 }
 
 // More building blocks for the help popups
@@ -1733,7 +2012,8 @@ function init(block) {
     if (state.mode === 'source') what = `${n} live page${n === 1 ? '' : 's'}`;
     return `${what} on ${state.strategies.map((d) => DEVICE[d]).join(' & ')}`;
   };
-  const drawBar = (stage, done, total, ms) => {
+  // restored: { at, interrupted } for a run shown again after a reload
+  const drawBar = (stage, done, total, ms, restored = null) => {
     runBar.dataset.stage = stage;
     cancel.hidden = stage !== 'running';
     editPages.hidden = stage === 'running';
@@ -1744,6 +2024,9 @@ function init(block) {
     if (stage === 'running') {
       barTitle.textContent = `${verb} ${runSubject()}…`;
       barSub.textContent = `${done} of ${total} scores done · ${timeLeft(done, total, ms)}`;
+    } else if (restored?.interrupted) {
+      barTitle.textContent = `Interrupted: ${runSubject()}`;
+      barSub.textContent = `${done} of ${total} scores done before the page was reloaded`;
     } else if (stage === 'cancelled') {
       barTitle.textContent = `Cancelled: ${runSubject()}`;
       barSub.textContent = `${done} of ${total} scores done in ${duration(ms)}`;
@@ -1751,7 +2034,40 @@ function init(block) {
       barTitle.textContent = `${state.mode === 'pairs' ? 'Compared' : 'Scored'} ${runSubject()}`;
       barSub.textContent = `${total} ${total === 1 ? 'score' : 'scores'} in ${duration(ms)}`;
     }
+    // after a reload: when it ran
+    const when = restored?.at ? runTime(restored.at) : '';
+    if (when && stage !== 'running') barSub.textContent += ` · run at ${when}`;
   };
+
+  // Keeps the run in the tab (see resultsStore): soon after each change, at once when it ends,
+  // and when the page is left.
+  let run = { at: '', ms: 0 };
+  let saveTimer = 0;
+  const saveNow = () => {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    if (!state.pairs.length || !phase) return;
+    resultsStore.save({
+      v: 1,
+      mode: state.mode,
+      pairs: state.pairs,
+      fileName: state.fileName,
+      strategies: state.strategies,
+      results: state.results,
+      active: state.active,
+      view: state.view,
+      phase: state.interrupted ? 'running' : phase,
+      at: run.at,
+      ms: run.ms,
+    });
+  };
+  const saveSoon = () => {
+    if (!saveTimer) saveTimer = setTimeout(saveNow, 1000);
+  };
+  state.onViewChange = saveSoon;
+  window.addEventListener('pagehide', () => {
+    if (saveTimer) saveNow();
+  });
 
   // Runs the list: each row shows as soon as its pages are done; the tiles when the run ends.
   const execute = async (runKey) => {
@@ -1760,6 +2076,8 @@ function init(block) {
     controller = new AbortController();
     updateRun();
     const started = Date.now();
+    run = { at: new Date(started).toISOString(), ms: 0 };
+    state.interrupted = false;
     drawBar('running', 0, jobs.length, 0);
     showForm(false);
     // Run analysis is now hidden: keep the keyboard focus on the bar
@@ -1768,11 +2086,16 @@ function init(block) {
     state.results = {};
     phase = 'running';
     renderResults(output, state, phase);
+    // a new run replaces the kept one
+    saveNow();
 
     const { fatal } = await runAll(jobs, runKey, controller, state.results, () => {
-      drawBar('running', Object.keys(state.results).length, jobs.length, Date.now() - started);
+      run.ms = Date.now() - started;
+      drawBar('running', Object.keys(state.results).length, jobs.length, run.ms);
       renderResults(output, state, phase);
+      saveSoon();
     });
+    run.ms = Date.now() - started;
 
     running = false;
     updateRun();
@@ -1783,14 +2106,18 @@ function init(block) {
       phase = null;
       progress.hidden = true;
       showForm(true);
+      clearTimeout(saveTimer);
+      saveTimer = 0;
+      resultsStore.clear();
       renderRunError(output, fatal);
       if (hadFocus) start.focus({ preventScroll: true });
       return;
     }
     phase = controller.signal.aborted ? 'cancelled' : 'done';
-    drawBar(phase, Object.keys(state.results).length, jobs.length, Date.now() - started);
+    drawBar(phase, Object.keys(state.results).length, jobs.length, run.ms);
     if (hadFocus) editPages.focus({ preventScroll: true });
     renderResults(output, state, phase);
+    saveNow();
   };
 
   const show = (parsed, name) => {
@@ -1840,20 +2167,50 @@ function init(block) {
     if (!canStart()) return;
     const strategies = boxes.filter((b) => b.checked).map((b) => b.value);
 
-    const urls = [...new Set(input.pairs.flatMap((p) => [p.source, p.eds]).filter(Boolean))];
     Object.assign(state, {
       mode: input.mode,
       pairs: input.pairs,
       fileName: input.fileName,
       strategies,
-      jobs: urls.flatMap((url) => strategies.map((strategy) => ({ url, strategy }))),
+      jobs: jobsFor(input.pairs, strategies),
       results: {},
       active: strategies[0],
+      // a new list: show all of it, in the sort order chosen before
+      view: state.view && { ...state.view, filter: 'all', query: '' },
     });
     await execute(apiKey);
   });
 
   cancel.addEventListener('click', () => controller?.abort());
+
+  // After a reload: the last run of this tab, as it was (a run the reload stopped shows what had
+  // finished), with its list and devices in the form for Edit pages.
+  const saved = resultsStore.load();
+  if (saved) {
+    Object.assign(state, {
+      mode: saved.mode,
+      pairs: saved.pairs,
+      fileName: saved.fileName || 'pasted-urls',
+      strategies: saved.strategies,
+      jobs: jobsFor(saved.pairs, saved.strategies),
+      results: saved.results || {},
+      active: saved.active || saved.strategies[0],
+      view: saved.view,
+      interrupted: saved.phase === 'running',
+    });
+    run = { at: saved.at, ms: saved.ms };
+    phase = saved.phase === 'done' ? 'done' : 'cancelled';
+    boxes.forEach((b) => { b.checked = state.strategies.includes(b.value); });
+    if (state.mode !== 'source') {
+      paste.value = listText(state.pairs);
+      show(parseText(paste.value), state.fileName);
+    }
+    drawBar(phase, Object.keys(state.results).length, state.jobs.length, run.ms, {
+      at: run.at, interrupted: state.interrupted,
+    });
+    showForm(false);
+    renderResults(output, state, phase);
+  }
   showStep();
   updateRun();
 }

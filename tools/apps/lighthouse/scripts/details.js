@@ -668,14 +668,7 @@ export function openDetails(row) {
     if (switches.childElementCount) panel.append(switches);
 
     const body = el('div', 'lhx-panel-body');
-    if (rec.status !== 'ok' || !rec.details) {
-      const box = el('div', 'run-error');
-      box.append(el('h3', '', 'This page couldn\'t be scored'));
-      if (row.failed) box.append(...row.failed(page, device.key));
-      else box.append(el('p', '', rec.error || 'No details.'));
-      body.append(box);
-    } else {
-      const d = rec.details;
+    const scoreList = () => {
       const scores = el('ul', 'lhx-panel-scores');
       CATEGORIES.forEach(([key, label]) => {
         const s = rec.scores?.[key];
@@ -683,7 +676,22 @@ export function openDetails(row) {
         li.append(el('span', 'num', s ?? 'n/a'), el('span', 'lbl', label));
         scores.append(li);
       });
-      body.append(scores);
+      return scores;
+    };
+    if (rec.status === 'ok' && !rec.details) {
+      // kept after a reload without its details (the run was too big for the tab's storage)
+      body.append(scoreList(), el('p', 'lhx-none', rec.detailsDropped
+        ? 'The scores were kept when the page was reloaded, but not the details: this run is too big to keep them all in the browser tab. Run the page again to see them here, or open it in PageSpeed Insights.'
+        : 'No details for this page.'));
+    } else if (rec.status !== 'ok') {
+      const box = el('div', 'run-error');
+      box.append(el('h3', '', 'This page couldn\'t be scored'));
+      if (row.failed) box.append(...row.failed(page, device.key));
+      else box.append(el('p', '', rec.error || 'No details.'));
+      body.append(box);
+    } else {
+      const d = rec.details;
+      body.append(scoreList());
 
       const tabs = el('div', 'lhx-panel-tabs');
       tabs.setAttribute('role', 'tablist');
