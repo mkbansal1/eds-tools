@@ -1598,6 +1598,44 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 .lhx-panel-scores .average .num { color: var(--warn-ink); }
 .lhx-panel-scores .poor .num { color: var(--bad-ink); }
 
+/* a pair's EDS page: the live score and the change under each score */
+.lhx-panel-scores .vs {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lhx-panel-scores .lhx-vs-chip {
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--na-bg);
+  color: var(--s2-gray-800);
+  font-weight: 700;
+}
+
+.lhx-panel-scores .lhx-vs-chip.better {
+  background: var(--good-bg);
+  color: var(--good-ink);
+}
+
+.lhx-panel-scores .lhx-vs-chip.worse {
+  background: var(--bad-bg);
+  color: var(--bad-ink);
+}
+
+.lhx-panel-body .lhx-live-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lhx-live-error { margin-top: 12px; }
+
 /* Performance / Accessibility / Best Practices / SEO / Real visitors: they stay at the top
    while the list scrolls */
 .lhx-panel-tabs {

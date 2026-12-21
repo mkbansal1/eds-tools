@@ -166,10 +166,13 @@ Excel report adds it. New or low-traffic sites usually have none.
 ## A page's details
 
 Select a row to open its details in a popup (Esc, **Close** or a click outside closes it). For a
-live and EDS pair it opens on the **EDS page**, with the **Live page** on a second tab. The
-Live page tab shows only its scores: to keep the run light, the tool asks Google for just the
-scores of live pages it compares with EDS (**Open in PageSpeed Insights** gives the full
-report). Live pages scored on their own get the full details. When the
+live and EDS pair it shows the **EDS page**, with the live page's score and the change under
+each of its scores (for example "Live 25 +7", green when EDS is better, red when worse) and the
+live address in the header. If the live page couldn't be scored, its error and what to do show
+under the scores. The live page has no details of its own: to keep the run light, the tool asks
+Google for just the scores of live pages it compares with EDS (open the live address in
+PageSpeed Insights for its full report). Live pages scored on their own get the full details.
+When the
 run used both devices, a **Mobile / Desktop** switch at the top shows the other device's report
 without leaving the popup; it keeps the page and the tab you're on. The popup opens on the
 device the results show.
@@ -204,7 +207,7 @@ explained instead of fixed: for example *Page is blocked from indexing* on aem.p
 which ask search engines not to index them. **Open in PageSpeed Insights** opens Google's full
 report for the page.
 
-![A page's details on Desktop for the EDS page: the Mobile / Desktop switch, the EDS and Live tabs, the category tabs with their issue counts, and an open issue with its explanation, the Edge Delivery Services next step and the files involved (addresses from Lighthouse's own test page)](screenshots/5-details.png)
+![A page's details on Desktop for an EDS page compared with its live page: the Mobile / Desktop switch, the four EDS scores with the live score and the change under each, the category tabs with their issue counts, the lab metrics and the Largest Contentful Paint element with an Edge Delivery Services next step (addresses from Lighthouse's own test page)](screenshots/5-details.png)
 
 ## The Excel report
 
@@ -250,7 +253,7 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 - In a live and EDS comparison, the tool asks Google for only the live pages' scores (and their
   real-visitor data): the answers are smaller, not faster, as Google still runs the full test
   and each page is still one request of your quota. So live pages have **no timings** (LCP, CLS
-  and the others show n/a for Live, in the table and in Excel) and no details. A live page
+  and the others show n/a for Live, in the table and in Excel) and no details in the popup. A live page
   that answers with an error status is still marked failed when Google reports it (it usually
   does, with the status code).
 - Each page is requested once: Google's answers are slow, so the tool doesn't retry by itself.

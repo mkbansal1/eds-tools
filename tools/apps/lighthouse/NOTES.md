@@ -130,7 +130,7 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    so no audits are asked for: live pages have no timings (n/a), no `is-crawlable` flag and no
    SEO rating without noindex. Google still runs the full test: it takes as
    long and is one request of the quota. `parseResult(json, lite)` keeps no details
-   (`scoresOnly: true`; the popup's Live tab shows the scores and says why). EDS pages and live
+   (the popup shows a pair's EDS page only, with the live scores under it). EDS pages and live
    pages scored on their own get the full answer. A live error page is caught only by the run
    warnings ("(Status code: 404)") or a runtime error; one Lighthouse doesn't warn about is
    scored. If the code isn't known the row says "Error page" (`PAGE_HTTP_ERROR`). If Google
@@ -176,8 +176,8 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      opens the same as it. A row with no scored page opens the error popup (`showRowError`, the
      shared `makeDialog` in red): per failed page `errorFacts` (address, device, error type,
      page or HTTP status, Google's message), then "What to do" (`errorAdvice`) and **Open the
-     page**. A half-failed pair opens the details, whose failed page's tab shows the same facts
-     and advice (`row.failed`). After the run, the note says how many rows couldn't be fully
+     page**. A half-failed pair opens the details, which show the same facts and advice for
+     the failed page (`row.failed`): under the scores when it's the live page. After the run, the note says how many rows couldn't be fully
      scored.
    - **The Live vs EDS table** (`drawPairs`; the owner: 12 score columns were too much): one
      column per score (header: the name and "EDS · vs Live"); each cell (`scoreCell`) shows the
@@ -201,7 +201,15 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    Speed Index, TTI, Max Potential FID, the `is-crawlable` audit and CrUX field data.
 9. **A page's details** (`scripts/details.js`, Dec 2026, the owner's ask: "more details from
    Lighthouse on clicking a row, with actionable next steps"; owner's choices: a popup (first a side panel; the owner then preferred a centred popup), all
-   four kinds of details, EDS advice, pairs open on EDS with Live on a tab):
+   four kinds of details, EDS advice; a pair shows only its EDS page, with the live score and
+   the change under each score (the owner, 21 Dec: no Live page tab)):
+   - A pair's page has `live` (`liveVs` in `lighthouse.js`): the live `url` (a second header
+     line, "Compared with the live page …"), `rec`, `scores`, `reason` and per score `changes`
+     (`compareValues` on `ratingOf`, as in the table, with `RATED_TIP` when SEO is rated
+     without the noindex check). Each score shows "Live N" and a `.lhx-vs-chip` (better /
+     worse / same). A failed live page: a `.run-error.lhx-live-error` box under the scores
+     ("The live page couldn't be scored", `row.failed`); a failed EDS page: its error, then
+     "The live page's scores: …".
    - `extractDetails(json)` runs in `parseResult` and keeps a compact `rec.details`: the lab
      metrics with their audit score; per category the failed audits (score < 0.9, not
      `notApplicable` / `manual` / `informative` / `error`, groups other than `metrics` and
@@ -441,8 +449,8 @@ storage, they last until the page is reloaded.
     one runs, in order; the quiet placeholder, no tiles, a single spinner (the run bar's) and
     the focus on Cancel; Download disabled; each URL requested once per
     device, also `NOT_HTML` (no retries); after the run, the failed pair red with its reason
-    (popup: sections) and the half-failed pair orange (details: the error and advice on the EDS
-    tab, the scores on Live; focus back on the page name); Cancel keeps the finished rows;
+    (popup: sections) and the half-failed pair orange (details: the failed page's error and
+    advice; focus back on the page name); Cancel keeps the finished rows;
     the focus on **Edit pages** after the run and after Cancel;
   - a page's details: Google's answer is Lighthouse's own sample report
     (`core/test/results/sample_v2.json` of the Lighthouse repository, v13), served by the local
@@ -450,8 +458,10 @@ storage, they last until the page is reloaded.
     (download it there first; it isn't in the repository): the panel opens from the page name and
     from a click on the row, scores, tab counts, lab metrics, LCP element and parts, shifts, long
     tasks, sorted issues with their tips and items, code in titles, field data for the page / the
-    site / none, the EDS and Live tabs of a pair; with both devices the Mobile / Desktop switch
-    (Desktop keeps the Live page and the SEO tab, the subtitle and the PageSpeed link say
+    site / none; a pair: no page switch, the live score and the change under each EDS score,
+    a failed live page's error under the scores, a failed EDS page's error with the live
+    scores; with both devices the Mobile / Desktop switch (Desktop keeps the comparison and
+    the tab, the subtitle and the PageSpeed link say
     Desktop, cyan when active); no link out in the table; Esc and focus back, 375px;
   - pages with an error status (mocked 200 answers): a 404 through `http-status-code` and
     `network-requests`, a 404 only in `runWarnings`, a `runtimeError` with "(Status code: 500)",
@@ -478,7 +488,7 @@ storage, they last until the page is reloaded.
     sent with `fields`, EDS pages and a live-only CSV list without; the live row's scores,
     no timings (n/a) and the field data, a live 404 in the run warnings still failed ("404 ·
     Page not found"), a live `NOT_HTML` failed
-    (not taken for a refused list), the Live tab's scores and note, Excel; a refused field
+    (not taken for a refused list), Excel; a refused field
     list ("Request contains an invalid argument."): that page asked again in full, the rest in
     full;
   - in a frame (an iframe on a test page): `html.in-frame`, and the form works;
@@ -488,7 +498,7 @@ storage, they last until the page is reloaded.
 - **Screenshots** (`screenshots/`, in the README): the
   mocked API, made-up sites, 1280px wide: `0-setup` (step 1), `1-form` (pairs pasted),
   `2-compare` (the run bar and the pairs results, both devices), `3-scores` (EDS-only results, Mobile), `4-help` (the
-  Adding pages popup), `5-details` (a page's details on Desktop, EDS page, an issue open),
+  Adding pages popup), `5-details` (a pair's details on Desktop: the EDS scores with the live score and change),
   `6-settings`. Keep each under about
   120 KB.
 
@@ -526,14 +536,15 @@ analysis** at the bottom right of the form; the form folds into a run bar while 
 how far, time left; Edit pages after); a Mobile / Desktop switch in the details popup when both
 ran; no links out of the results table (the ↗ is gone). Then: sorting by column and filters (Below 90, EDS worse than Live, not
 scored, by address); the last run kept in the tab across a reload. 21 Dec: live pages compared
-with EDS ask Google for the scores only (`fields`); not yet checked against the real API.
+with EDS ask Google for the scores only (`fields`; the owner checked the field list in the
+browser); a pair's details show only the EDS page, with the live score and change under each
+score.
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the
    Experience Workspace address above, a run, the Excel download from inside the frame.
 2. **A real run** with a real key, after the changes above: also check that Google accepts
-   `LIVE_FIELDS` (the live rows have scores and field data, the Live tab says "scores only";
-   a live 404 fails).
+   `LIVE_FIELDS` (the live rows have scores and field data; a live 404 fails).
 3. Optionally add it to the **DA Marketplace** (ask first): Title *Lighthouse Scores*, Category
    *Extension*, Type *App*, Status *Early Access*, Doc Url this folder's README, Try Url the
    Experience Workspace address, Logo `icon.svg`.

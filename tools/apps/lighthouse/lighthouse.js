@@ -408,8 +408,8 @@ function parseResult(json, lite = false) {
     scores: {},
     metrics: {},
     displays: {},
+    // a scores-only live page has none (a pair's details show only its scores)
     details: lite ? null : extractDetails(json),
-    ...(lite ? { scoresOnly: true } : {}),
     seoRating: seoWithoutNoindex(json.lighthouseResult || {}),
     httpStatus: 200,
     timestamp: new Date().toISOString(),
@@ -1205,6 +1205,20 @@ const detailDevices = (state, pagesFor) => state.strategies
   }))
   .filter((d) => d.pages.every((pg) => pg.rec));
 
+// In a pair's details, the live page next to the EDS page: per score its value and the change
+// (as in the table: SEO without the aem.live noindex check), or why it couldn't be scored.
+const liveVs = (live, eds, url) => ({
+  url,
+  rec: live,
+  scores: live?.status === 'ok' ? live.scores : null,
+  reason: !live ? 'Not scored yet' : (live.status !== 'ok' && shortReason(live)) || '',
+  changes: SCORE_KEYS.map(([k]) => {
+    const c = compareValues('score', ratingOf(live, k), ratingOf(eds, k));
+    const rated = c.live !== live?.scores?.[k] || c.eds !== eds?.scores?.[k];
+    return { ...c, title: rated ? RATED_TIP : '' };
+  }),
+});
+
 // In the details, a page that failed: the same facts and advice as the error popup.
 const failedDetails = ({ url, rec }, device) => [
   errorFacts(url, rec, device),
@@ -1520,10 +1534,13 @@ function renderResults(container, state, phase) {
       opener: (r) => () => openDetails({
         title: pathOf(r.eds),
         device: active,
-        devices: detailDevices(state, (s) => [
-          { label: 'EDS page', url: r.eds, rec: get(s, r.eds) },
-          { label: 'Live page', url: r.source, rec: get(s, r.source) },
-        ]),
+        // one page, the EDS page, with the live page's scores and the change under each score
+        devices: detailDevices(state, (s) => [{
+          label: 'EDS page',
+          url: r.eds,
+          rec: get(s, r.eds),
+          live: liveVs(get(s, r.source), get(s, r.eds), r.source),
+        }]),
         failed: failedDetails,
       }),
       onError: (r) => showRowError(

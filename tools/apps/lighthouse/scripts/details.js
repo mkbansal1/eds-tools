@@ -588,7 +588,7 @@ function makePanel() {
   return dialog;
 }
 
-// A switch of buttons (aria-pressed): the devices, or the EDS and Live pages of a pair.
+// A switch of buttons (aria-pressed): the devices.
 function switchGroup(cls, label, items, current, onPick) {
   const group = el('div', cls);
   group.setAttribute('role', 'group');
@@ -614,11 +614,13 @@ function switchGroup(cls, label, items, current, onPick) {
  * Opens the details popup for a row.
  * @param {{ title: string,
  *   devices: { key: string, label: string, icon?: string,
- *     pages: { label: string, url: string, rec: object }[] }[],
+ *     pages: { label: string, url: string, rec: object, live?: object }[] }[],
  *   device: string,
  *   failed?: (page: object, device: string) => Node[] }} row
  *   devices: each device the row was scored on (the popup switches between them); device: the
- *   one to open on; failed: what to show for a page that failed
+ *   one to open on; failed: what to show for a page that failed; live (a pair's EDS page): the
+ *   live page's `url`, `rec`, `scores` (null if it failed), `reason` and per score `changes`
+ *   ({ live, diff, verdict, title }), shown under the EDS scores
  */
 export function openDetails(row) {
   panel = panel || makePanel();
@@ -639,6 +641,11 @@ export function openDetails(row) {
     const sub = el('p');
     sub.append(`${device.label} · `, link(page.url, page.url));
     heading.append(h, sub);
+    if (page.live) {
+      const vs = el('p');
+      vs.append('Compared with the live page ', link(page.live.url, page.live.url));
+      heading.append(vs);
+    }
     const x = el('button', 'lhx-dialog-x', '×');
     x.type = 'button';
     x.setAttribute('aria-label', 'Close');
@@ -646,8 +653,7 @@ export function openDetails(row) {
     head.append(heading, x);
     panel.append(head);
 
-    // the device (when both were run), then the EDS and Live pages of a pair; switching keeps
-    // the other choices and the category tab
+    // the device (when both were run); switching keeps the category tab
     const switches = el('div', 'lhx-panel-switches');
     if (row.devices.length > 1) {
       switches.append(switchGroup('lhx-panel-pages lhx-panel-devices', 'Device', row.devices.map((d) => ({
@@ -668,34 +674,55 @@ export function openDetails(row) {
     if (switches.childElementCount) panel.append(switches);
 
     const body = el('div', 'lhx-panel-body');
+    // the page's scores; for a pair's EDS page, the live score and the change under each
+    const { live } = page;
     const scoreList = () => {
       const scores = el('ul', 'lhx-panel-scores');
-      CATEGORIES.forEach(([key, label]) => {
+      CATEGORIES.forEach(([key, label], i) => {
         const s = rec.scores?.[key];
         const li = el('li', band(typeof s === 'number' ? s / 100 : null));
         li.append(el('span', 'num', s ?? 'n/a'), el('span', 'lbl', label));
+        if (live) {
+          const vs = el('span', 'vs');
+          vs.append(el('span', 'vs-live', `Live ${live.scores?.[key] ?? '–'}`));
+          const c = live.changes[i];
+          if (c.diff !== null) {
+            const chip = el('span', `lhx-vs-chip ${c.verdict}`, `${c.diff > 0 ? '+' : ''}${c.diff}`);
+            chip.title = c.title || `EDS ${c.verdict === 'same' ? 'about the same as' : `${c.verdict} than`} Live`;
+            vs.append(chip);
+          }
+          li.append(vs);
+        }
         scores.append(li);
       });
       return scores;
     };
+    // a pair whose live page failed: its error and what to do, under the scores
+    const liveNote = () => {
+      if (!live?.reason) return [];
+      if (!live.rec || !row.failed) return [el('p', 'lhx-live-note', `Live page: ${live.reason}.`)];
+      const box = el('div', 'run-error lhx-live-error');
+      box.append(el('h3', '', 'The live page couldn\'t be scored'), ...row.failed(live, device.key));
+      return [box];
+    };
     if (rec.status === 'ok' && !rec.details) {
       // kept after a reload without its details (the run was too big for the tab's storage)
-      let why = 'No details for this page.';
-      if (rec.scoresOnly) {
-        why = 'For live pages the tool asks Google for the scores only, to keep the run light. Open the page in PageSpeed Insights for its full report.';
-      } else if (rec.detailsDropped) {
-        why = 'The scores were kept when the page was reloaded, but not the details: this run is too big to keep them all in the browser tab. Run the page again to see them here, or open it in PageSpeed Insights.';
-      }
-      body.append(scoreList(), el('p', 'lhx-none', why));
+      body.append(scoreList(), ...liveNote(), el('p', 'lhx-none', rec.detailsDropped
+        ? 'The scores were kept when the page was reloaded, but not the details: this run is too big to keep them all in the browser tab. Run the page again to see them here, or open it in PageSpeed Insights.'
+        : 'No details for this page.'));
     } else if (rec.status !== 'ok') {
       const box = el('div', 'run-error');
       box.append(el('h3', '', 'This page couldn\'t be scored'));
       if (row.failed) box.append(...row.failed(page, device.key));
       else box.append(el('p', '', rec.error || 'No details.'));
       body.append(box);
+      // the live page was scored: its scores still show
+      if (live?.scores) {
+        body.append(el('p', 'lhx-live-note', `The live page's scores: ${CATEGORIES.map(([k, l]) => `${l} ${live.scores[k] ?? 'n/a'}`).join(', ')}.`));
+      }
     } else {
       const d = rec.details;
-      body.append(scoreList());
+      body.append(scoreList(), ...liveNote());
 
       const tabs = el('div', 'lhx-panel-tabs');
       tabs.setAttribute('role', 'tablist');
