@@ -247,8 +247,12 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 - Keep the tab open: a run can't continue after the tab is closed.
 - Scores move a little from run to run (that's Lighthouse); compare averages over several pages
   rather than single numbers.
-- Asking for only the scores of live pages makes the answers smaller, not faster: Google still
-  runs the full test, and each page is still one request of your quota.
+- In a live and EDS comparison, the tool asks Google for only the live pages' scores (and their
+  real-visitor data): the answers are smaller, not faster, as Google still runs the full test
+  and each page is still one request of your quota. So live pages have **no timings** (LCP, CLS
+  and the others show n/a for Live, in the table and in Excel) and no details. A live page
+  that answers with an error status is still marked failed when Google reports it (it usually
+  does, with the status code).
 - Each page is requested once: Google's answers are slow, so the tool doesn't retry by itself.
   If a page fails, check it (select its row to see what Google got) and run it again.
 - The tool doesn't find pages: give it the list. (Browsers can't read another site's

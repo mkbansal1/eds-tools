@@ -37,16 +37,14 @@ const TIMEOUT_MS = 120000;
 const AEM_HOST = /^https?:\/\/[^/]+\.(aem|hlx)\.(page|live)(\/|$)/i;
 // Google got no normal web page back from the site.
 const DOC_ERROR = /NOT_HTML|FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST/;
-// A live page compared with its EDS page gets only what the scores, the error-page check, the
-// timings and the Excel report need (Google's `fields` option): a few KB instead of up to 1 MB.
-// Google still runs the full test, so it takes as long; there are no details for its popup tab.
+// A live page compared with its EDS page gets only its scores, the run's facts and warnings, and
+// the real-visitor data (Google's `fields` option): about 1 KB instead of up to 1 MB. Google
+// still runs the full test, so it takes as long. Google can't trim inside `audits` (a map; a
+// wildcard or an audit's name is refused), so live pages have no timings and no details, and an
+// error page is caught only by the run warnings ("Status code: 404") or a runtime error.
 const LIVE_FIELDS = [
   'lighthouseVersion', 'requestedUrl', 'finalUrl', 'finalDisplayedUrl', 'mainDocumentUrl',
-  'fetchTime', 'runWarnings', 'runtimeError',
-  'categories/*/score', 'categories/seo/auditRefs(id,weight)',
-  // not the audits' `details` (free-form: Google can't trim inside it); an error page is still
-  // caught by the `http-status-code` audit's score and the run warnings
-  'audits/*/score', 'audits/*/numericValue', 'audits/*/displayValue',
+  'fetchTime', 'runWarnings', 'runtimeError', 'categories/*/score',
 ].map((f) => `lighthouseResult/${f}`).concat('loadingExperience').join(',');
 // Set when Google refuses the field list: the live pages that follow get the full answer.
 let liveFieldsRefused = false;
@@ -401,6 +399,8 @@ function parseResult(json, lite = false) {
     });
   }
   const lh = json.lighthouseResult;
+  // a scores-only live page has no audits (see LIVE_FIELDS)
+  const audits = lh.audits || {};
   const le = json.loadingExperience;
   const fm = le?.metrics || {};
   const out = {
@@ -416,7 +416,7 @@ function parseResult(json, lite = false) {
     lighthouseVersion: lh.lighthouseVersion || '',
     finalUrl: lh.finalDisplayedUrl || lh.finalUrl || '',
     fetchTime: lh.fetchTime || '',
-    blockedFromIndexing: lh.audits['is-crawlable']?.score === 0,
+    blockedFromIndexing: audits['is-crawlable']?.score === 0,
     field: {
       overall: le?.overall_category || 'N/A',
       lcp: fieldCell(fm.LARGEST_CONTENTFUL_PAINT_MS),
@@ -427,11 +427,11 @@ function parseResult(json, lite = false) {
     },
   };
   SCORE_KEYS.forEach(([k]) => {
-    const sc = lh.categories[k]?.score;
+    const sc = lh.categories?.[k]?.score;
     out.scores[k] = typeof sc === 'number' ? Math.round(sc * 100) : null;
   });
   [...METRIC_KEYS.map(([k]) => k), ...EXTRA_AUDITS].forEach((k) => {
-    const audit = lh.audits[k];
+    const audit = audits[k];
     const v = audit?.numericValue;
     if (typeof v !== 'number') {
       out.metrics[k] = null;
