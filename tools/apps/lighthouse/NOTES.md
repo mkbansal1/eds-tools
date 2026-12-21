@@ -111,6 +111,13 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      browser from `SAMPLE_ROWS` as a Blob URL, `lighthouse-scores-sample.csv`, both columns and
      three made-up pairs. There is no sample file in the repository: the rows live next to the
      code that reads them, so the two can't drift apart.
+   - **After an upload** (the owner's ask, 21 Dec): the file's valid rows go into the box as
+     `listText` ("live,EDS" or one address per line; `fitBox` sets its height where
+     `field-sizing` isn't supported), and its skipped rows show as "Row N" ("2 rows of the file
+     skipped", `renderIssues(…, fromFile)`). Editing the box reads it as pasted text but keeps
+     the file's name for the report (`listFrom`, also set when a reload restores a file's run);
+     emptying the box clears it. A live-only file (`source` mode) isn't written to the box: a
+     single address there is an EDS page.
 2. **The list in the form vs the run's list:** the form's list (`input`) becomes the run's list
    (`state`) only when **Run analysis** is clicked. Editing the form during or after a run never
    changes the results. **Run analysis** stays disabled during a run.

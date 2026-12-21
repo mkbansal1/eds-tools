@@ -1642,16 +1642,18 @@ function readyText(parsed) {
 
 // The lines skipped, with their reason (the first few, then a count).
 const MAX_ISSUES = 5;
-function renderIssues(box, issues) {
+// fromFile: the lines are the uploaded file's rows (the box shows only the valid ones)
+function renderIssues(box, issues, fromFile = false) {
   box.textContent = '';
   box.hidden = !issues.length;
   if (!issues.length) return;
   const n = issues.length;
-  box.append(el('p', 'issues-title', `${n} line${n === 1 ? '' : 's'} skipped`));
+  const what = fromFile ? 'row' : 'line';
+  box.append(el('p', 'issues-title', `${n} ${what}${n === 1 ? '' : 's'}${fromFile ? ' of the file' : ''} skipped`));
   const ul = el('ul');
   issues.slice(0, MAX_ISSUES).forEach(({ line, text, reason }) => {
     const li = el('li');
-    li.append(el('strong', '', `Line ${line}: `), reason, el('code', '', text.length > 90 ? `${text.slice(0, 89)}…` : text));
+    li.append(el('strong', '', `${fromFile ? 'Row' : 'Line'} ${line}: `), reason, el('code', '', text.length > 90 ? `${text.slice(0, 89)}…` : text));
     ul.append(li);
   });
   if (n > MAX_ISSUES) ul.append(el('li', 'more', `and ${n - MAX_ISSUES} more`));
@@ -1748,13 +1750,14 @@ function init(block) {
   // addresses, not prose: keep writing assistants (e.g. Grammarly) out of the box
   ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly'].forEach((a) => paste.setAttribute(a, 'false'));
   ignoreAutofill(paste);
-  // The box grows with the list (CSS field-sizing); where that isn't supported, set its height.
-  if (!CSS.supports('field-sizing', 'content')) {
-    paste.addEventListener('input', () => {
-      paste.style.height = 'auto';
-      paste.style.height = `${paste.scrollHeight + 2}px`;
-    });
-  }
+  // The box grows with the list (CSS field-sizing); where that isn't supported, set its height
+  // (after typing, and when the tool fills it).
+  const fitBox = () => {
+    if (CSS.supports('field-sizing', 'content')) return;
+    paste.style.height = 'auto';
+    paste.style.height = `${paste.scrollHeight + 2}px`;
+  };
+  paste.addEventListener('input', fitBox);
   const info = el('p', 'info');
   info.setAttribute('aria-live', 'polite');
   const issues = el('div', 'issues');
@@ -2174,15 +2177,17 @@ function init(block) {
     saveNow();
   };
 
-  const show = (parsed, name) => {
+  const show = (parsed, name, fromFile = false) => {
     input.fileName = name;
     input.mode = parsed.mode;
     input.pairs = parsed.pairs;
     info.textContent = readyText(parsed);
     info.dataset.tone = parsed.pairs.length ? 'ready' : 'error';
-    renderIssues(issues, parsed.issues);
+    renderIssues(issues, parsed.issues, fromFile);
     updateRun();
   };
+  // the name of the file the box's list came from (for the Excel report), while it's there
+  let listFrom = '';
   // an input that can't be read at all (no address column, not a CSV file)
   const showError = (message) => {
     info.textContent = message;
@@ -2202,8 +2207,18 @@ function init(block) {
     fileName.textContent = file.files[0]?.name || '';
     if (!file.files[0]) return;
     paste.value = '';
+    listFrom = '';
+    fitBox();
     try {
-      show(await parseFile(file.files[0]), file.files[0].name);
+      const parsed = await parseFile(file.files[0]);
+      show(parsed, file.files[0].name, true);
+      // the file's valid rows in the box, as "live,EDS" or one address per line, to read and
+      // edit; a list of live pages only can't be written there (a single address is an EDS page)
+      if (parsed.mode !== 'source') {
+        paste.value = listText(parsed.pairs);
+        listFrom = file.files[0].name;
+        fitBox();
+      }
     } catch (e) {
       showError(e.message);
     }
@@ -2211,10 +2226,15 @@ function init(block) {
 
   paste.addEventListener('input', () => {
     file.value = '';
-    fileName.textContent = '';
     clearInput();
-    if (!paste.value.trim()) return;
-    show(parseText(paste.value), 'pasted-urls');
+    if (!paste.value.trim()) {
+      listFrom = '';
+      fileName.textContent = '';
+      return;
+    }
+    // edited after an upload: still that file's list (its name stays, for the report)
+    if (!listFrom) fileName.textContent = '';
+    show(parseText(paste.value), listFrom || 'pasted-urls');
   });
   // Cells copied from Excel, Google Sheets or Numbers arrive with a tab between the columns: put
   // a comma there instead, so the box shows the "live,EDS" layout it describes.
@@ -2274,6 +2294,8 @@ function init(block) {
     boxes.forEach((b) => { b.checked = state.strategies.includes(b.value); });
     if (state.mode !== 'source') {
       paste.value = listText(state.pairs);
+      if (state.fileName !== 'pasted-urls') listFrom = state.fileName;
+      fitBox();
       show(parseText(paste.value), state.fileName);
     }
     drawBar(phase, Object.keys(state.results).length, state.jobs.length, run.ms, {

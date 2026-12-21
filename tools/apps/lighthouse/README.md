@@ -105,6 +105,10 @@ https://www.example.com/products,https://main--mysite--myorg.aem.live/products
 https://www.example.com/about,https://main--mysite--myorg.aem.live/about
 ```
 
+- After the upload, the file's valid rows show in **Pages** in the pasted layout (`live,EDS`, or
+  one address per line), so you can check and edit them; the report keeps the file's name. A
+  file of live pages only stays a file: its pages aren't shown in the box (a single address
+  there means an EDS page).
 - Only commas separate values: in Excel, save the list with **File > Save As > CSV (Comma
   delimited)**. Excel files (`.xlsx`, `.xls`) aren't uploaded directly.
 - Column names are read in upper or lower case; `Live URL`, `AEM URL` and `URL` work too.
@@ -113,7 +117,7 @@ https://www.example.com/about,https://main--mysite--myorg.aem.live/about
   `http://` are skipped.
 - **Live addresses** can be any full address that starts with `https://` (or `http://`).
 - Lines that don't follow these rules are **skipped**, and a warning under the box lists each one
-  with its line number and the reason. The valid lines can still run. A page listed twice is
+  with its line number (for a file, its row number in the file) and the reason. The valid lines can still run. A page listed twice is
   scored once.
 - **Run analysis** stays disabled until there is at least one valid page and Mobile, Desktop or
   both; a note under the button says what's missing.
