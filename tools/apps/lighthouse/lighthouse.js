@@ -21,7 +21,9 @@
  * browser except the calls to Google.
  */
 import readCsv, { toCsv } from './scripts/csv.js';
-import { extractDetails, openDetails } from './scripts/details.js';
+import {
+  AEM_HOST, closeOnBackdrop, el, extractDetails, link, openDetails,
+} from './scripts/details.js';
 import {
   checkApiKey, checkEds, checkSource, EDS_FORMAT, NEEDS_COMMA,
 } from './scripts/validate.js';
@@ -33,10 +35,19 @@ const PSI_ENDPOINT = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed
 const CONCURRENCY = 2;
 const MIN_SPACING_MS = 250;
 const TIMEOUT_MS = 120000;
-// Adobe-hosted preview/live domains always send "X-Robots-Tag: noindex".
-const AEM_HOST = /^https?:\/\/[^/]+\.(aem|hlx)\.(page|live)(\/|$)/i;
 // Google got no normal web page back from the site.
 const DOC_ERROR = /NOT_HTML|FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST/;
+// A live page compared with its EDS page gets only its scores, the run's facts and warnings, and
+// the real-visitor data (Google's `fields` option): about 1 KB instead of up to 1 MB. Google
+// still runs the full test, so it takes as long. Google can't trim inside `audits` (a map; a
+// wildcard or an audit's name is refused), so live pages have no timings and no details, and an
+// error page is caught only by the run warnings ("Status code: 404") or a runtime error.
+const LIVE_FIELDS = [
+  'lighthouseVersion', 'requestedUrl', 'finalUrl', 'finalDisplayedUrl', 'mainDocumentUrl',
+  'fetchTime', 'runWarnings', 'runtimeError', 'categories/*/score',
+].map((f) => `lighthouseResult/${f}`).concat('loadingExperience').join(',');
+// Set when Google refuses the field list: the live pages that follow get the full answer.
+let liveFieldsRefused = false;
 
 const SRC_ALIASES = ['source url', 'live url', 'source', 'live'];
 const EDS_ALIASES = ['eds url', 'eds', 'aem url'];
@@ -120,11 +131,11 @@ const resultsStore = {
       return null;
     }
   },
-  // 'full', 'lite' (without the details) or 'none'
+  // the run, or without the details if it doesn't fit, or nothing
   save(data) {
     try {
       sessionStorage.setItem(RESULTS_STORE, JSON.stringify(data));
-      return 'full';
+      return;
     } catch (e) {
       // too big (or storage blocked): try without the details
     }
@@ -133,10 +144,8 @@ const resultsStore = {
     ]));
     try {
       sessionStorage.setItem(RESULTS_STORE, JSON.stringify({ ...data, results }));
-      return 'lite';
     } catch (e) {
       this.clear();
-      return 'none';
     }
   },
   clear() {
@@ -163,9 +172,15 @@ function runTime(iso) {
 }
 
 // one job per unique address and device, address by address
-const jobsFor = (pairs, strategies) => [
-  ...new Set(pairs.flatMap((p) => [p.source, p.eds]).filter(Boolean)),
-].flatMap((url) => strategies.map((strategy) => ({ url, strategy })));
+// `lite`: a live page compared with an EDS page (scores only, see LIVE_FIELDS). Live pages scored
+// on their own, and every EDS page, get the full answer.
+function jobsFor(pairs, strategies) {
+  const eds = new Set(pairs.map((p) => p.eds).filter(Boolean));
+  const lite = new Set(pairs.filter((p) => p.source && p.eds && !eds.has(p.source))
+    .map((p) => p.source));
+  return [...new Set(pairs.flatMap((p) => [p.source, p.eds]).filter(Boolean))]
+    .flatMap((url) => strategies.map((strategy) => ({ url, strategy, lite: lite.has(url) })));
+}
 
 const failure = (fields) => ({ status: 'failed', timestamp: new Date().toISOString(), ...fields });
 
@@ -182,26 +197,10 @@ function createGate() {
   };
 }
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
 function scoreClass(s) {
   if (s === null || s === undefined || s === '') return 'na';
   if (s >= 90) return 'good';
   return s >= 50 ? 'average' : 'poor';
-}
-
-// A link that opens in a new tab.
-function link(text, href) {
-  const a = el('a', '', text);
-  a.href = href;
-  a.target = '_blank';
-  a.rel = 'noopener';
-  return a;
 }
 
 // ExcelJS is a classic script (it sets window.ExcelJS), loaded on the first Download Excel.
@@ -278,14 +277,19 @@ async function parseFile(file) {
 }
 
 // Pasted text: one EDS address per line, or a live and an EDS address on the same line,
-// separated by a comma. The layout most lines use counts; lines in the other layout are skipped.
+// separated by a comma, a tab (cells copied from a spreadsheet) or spaces between two full
+// addresses. The layout most lines use counts; lines in the other layout are skipped.
 // A first line without an address (a copied header row) is ignored.
+const BETWEEN_ADDRESSES = /(https?:\/\/[^\s,]*)\s+(?=https?:\/\/)/gi;
+function cellsOf(line) {
+  return line.replace(BETWEEN_ADDRESSES, '$1,').split(/[,\t]/).map((c) => c.trim());
+}
 function parseText(text) {
   const lines = text.split(/\r?\n/)
     .map((l, i) => ({ line: i + 1, text: l.trim() }))
     .filter((l) => l.text)
     .filter((l, i) => i > 0 || /https?:\/\//i.test(l.text))
-    .map((l) => ({ ...l, cells: l.text.split(',').map((c) => c.trim()) }));
+    .map((l) => ({ ...l, cells: cellsOf(l.text) }));
   const count = (n) => lines.filter((l) => l.cells.length === n).length;
   const mode = count(2) > count(1) ? 'pairs' : 'eds';
   return collect(mode, lines.map(({ line, text: t, cells }) => {
@@ -373,7 +377,7 @@ function seoWithoutNoindex(lh) {
   return weights ? Math.round((sum / weights) * 100) : null;
 }
 
-function parseResult(json) {
+function parseResult(json, lite) {
   const problem = pageProblem(json.lighthouseResult || {});
   if (problem) {
     return failure({
@@ -382,6 +386,8 @@ function parseResult(json) {
     });
   }
   const lh = json.lighthouseResult;
+  // a scores-only live page has no audits (see LIVE_FIELDS)
+  const audits = lh.audits || {};
   const le = json.loadingExperience;
   const fm = le?.metrics || {};
   const out = {
@@ -389,14 +395,15 @@ function parseResult(json) {
     scores: {},
     metrics: {},
     displays: {},
-    details: extractDetails(json),
+    // a scores-only live page has none (a pair's details show only its scores)
+    details: lite ? null : extractDetails(json),
     seoRating: seoWithoutNoindex(json.lighthouseResult || {}),
     httpStatus: 200,
     timestamp: new Date().toISOString(),
     lighthouseVersion: lh.lighthouseVersion || '',
     finalUrl: lh.finalDisplayedUrl || lh.finalUrl || '',
     fetchTime: lh.fetchTime || '',
-    blockedFromIndexing: lh.audits['is-crawlable']?.score === 0,
+    blockedFromIndexing: audits['is-crawlable']?.score === 0,
     field: {
       overall: le?.overall_category || 'N/A',
       lcp: fieldCell(fm.LARGEST_CONTENTFUL_PAINT_MS),
@@ -407,11 +414,11 @@ function parseResult(json) {
     },
   };
   SCORE_KEYS.forEach(([k]) => {
-    const sc = lh.categories[k]?.score;
+    const sc = lh.categories?.[k]?.score;
     out.scores[k] = typeof sc === 'number' ? Math.round(sc * 100) : null;
   });
   [...METRIC_KEYS.map(([k]) => k), ...EXTRA_AUDITS].forEach((k) => {
-    const audit = lh.audits[k];
+    const audit = audits[k];
     const v = audit?.numericValue;
     if (typeof v !== 'number') {
       out.metrics[k] = null;
@@ -444,11 +451,13 @@ function fatalKind(httpStatus, reasons, msg) {
   return '';
 }
 
-async function callPsi(url, strategy, key, signal, gate) {
+async function callPsi(url, strategy, key, signal, gate, wantLite = false) {
   await gate.wait();
   if (signal.aborted) return failure({ error: 'Cancelled', errorType: 'CANCELLED' });
+  const lite = wantLite && !liveFieldsRefused;
   const params = new URLSearchParams({ url, strategy, key });
   SCORE_KEYS.forEach(([k]) => params.append('category', k));
+  if (lite) params.set('fields', LIVE_FIELDS);
   const ctrl = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -459,7 +468,7 @@ async function callPsi(url, strategy, key, signal, gate) {
   signal.addEventListener('abort', onAbort, { once: true });
   try {
     const resp = await fetch(`${PSI_ENDPOINT}?${params}`, { signal: ctrl.signal });
-    if (resp.ok) return parseResult(await resp.json());
+    if (resp.ok) return parseResult(await resp.json(), lite);
     let msg = `HTTP ${resp.status}`;
     let type = `HTTP_${resp.status}`;
     let reasons = [];
@@ -474,6 +483,14 @@ async function callPsi(url, strategy, key, signal, gate) {
       ].filter(Boolean);
     } catch (e) {
       // keep the HTTP status message
+    }
+    // A 400 that isn't about the page (Lighthouse's errors say "Lighthouse returned error") or the
+    // key is Google refusing the field list (often just "Request contains an invalid argument."):
+    // ask again for the full answer (not a retry of the page)
+    const pageError = /Lighthouse returned error/i.test(msg) || DOC_ERROR.test(msg);
+    if (lite && resp.status === 400 && !pageError && !fatalKind(resp.status, reasons, msg)) {
+      liveFieldsRefused = true;
+      return callPsi(url, strategy, key, signal, gate);
     }
     return failure({
       error: msg,
@@ -503,7 +520,7 @@ async function runAll(jobs, key, controller, results, onResult) {
   const worker = async () => {
     const job = queue.shift();
     if (!job || signal.aborted) return;
-    const rec = await callPsi(job.url, job.strategy, key, signal, gate);
+    const rec = await callPsi(job.url, job.strategy, key, signal, gate, job.lite);
     if (rec.errorType !== 'CANCELLED') {
       results[resultKey(job.strategy, job.url)] = rec;
       if (rec.fatal && !fatal) {
@@ -551,6 +568,8 @@ function shortReason(rec) {
   if (!rec) return 'Not run';
   const code = rec.pageStatus;
   if (code) return `${code} · ${SHORT_STATUS[code] || (code >= 500 ? 'Server error' : 'Error')}`;
+  // an error page whose status code isn't known (a scores-only live page)
+  if (rec.errorType === 'PAGE_HTTP_ERROR') return 'Error page';
   if (rec.errorType === 'TIMEOUT') return 'Timed out';
   if (rec.errorType === 'NETWORK') return 'Network error';
   if (DOC_ERROR.test(`${rec.errorType} ${rec.error}`)) return 'No web page received';
@@ -727,8 +746,8 @@ const pathOf = (url) => {
 };
 
 // The page name as a button that opens the row's details (or, for a failed row, its error).
-function pageName(text, opener, focusKey, cls = '') {
-  const b = el('button', `row-open ${cls}`.trim(), text);
+function pageName(text, opener, focusKey) {
+  const b = el('button', 'row-open', text);
   b.type = 'button';
   b.dataset.focusKey = focusKey;
   b.setAttribute('aria-haspopup', 'dialog');
@@ -736,11 +755,11 @@ function pageName(text, opener, focusKey, cls = '') {
   return b;
 }
 
-// A click anywhere on a row (but on its links and buttons) does what its page name does.
+// A click anywhere on a row (but on its buttons) does what its page name does.
 function rowClick(tr, opener) {
   tr.classList.add('clickable');
   tr.addEventListener('click', (e) => {
-    if (e.target.closest('a, button')) return;
+    if (e.target.closest('button')) return;
     opener();
   });
 }
@@ -809,7 +828,6 @@ function sortRows(items, sort) {
 
 // A header cell that sorts the table (opts.sort: { key, order }; opts.onSort(key)).
 function sortHeader(th, key, opts) {
-  if (!opts.onSort) return th;
   const on = opts.sort?.key === key && opts.sort.order;
   const page = key === 'page';
   const words = (order) => {
@@ -830,24 +848,18 @@ function sortHeader(th, key, opts) {
   b.title = next ? `Sort ${words(next)}` : 'Back to the list\'s order';
   b.addEventListener('click', () => opts.onSort(key));
   if (on) th.setAttribute('aria-sort', sortAscending(opts.sort) ? 'ascending' : 'descending');
-  th.classList.add('sortable');
   th.append(b);
   return th;
 }
 
 // opts: { opener(r), onError(r), vitals, sort, onSort(key) }
 function drawPairs(tableWrap, rows, opts) {
-  const th = (text, rowSpan, colSpan, cls = '') => {
-    const e = el('th', cls, text);
-    if (rowSpan) e.rowSpan = rowSpan;
-    if (colSpan) e.colSpan = colSpan;
-    return e;
-  };
+  const th = (text, cls = '') => el('th', cls, text);
   // one column per score: the EDS score, with the live score and the change under it
   const top = el('tr');
-  top.append(sortHeader(th('Page', 0, 0, 'page-head'), 'page', opts));
+  top.append(sortHeader(th('Page', 'page-head'), 'page', opts));
   SCORE_KEYS.forEach(([key, name]) => {
-    const h = th('', 0, 0, 'score-head');
+    const h = th('', 'score-head');
     h.append(el('span', 'score-head-name', name), el('span', 'score-head-sub', 'EDS · vs Live'));
     top.append(sortHeader(h, key, opts));
   });
@@ -911,7 +923,6 @@ async function downloadExcel(state) {
 
 // Dialogs: a header (icon, title, summary), a body and a footer with Close and an action.
 // Opened with showModal(): Esc, Close or a click outside closes it, and focus returns.
-const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
 const ICONS = {
   pages: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M7 5h9M7 10h9M7 15h9"/><circle cx="3.5" cy="5" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="15" r="1" fill="currentColor" stroke="none"/></svg>',
   key: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="13.5" r="3.5"/><path d="M9 11l7.5-7.5M14 6l2 2M12 8l1.5 1.5"/></svg>',
@@ -947,16 +958,7 @@ function makeDialog(id, tone = '') {
   close.addEventListener('click', () => dialog.close());
 
   dialog.append(head, content, foot);
-  // Safari doesn't support closedby yet: close on a click on the backdrop.
-  if (!supportsClosedBy) {
-    dialog.addEventListener('click', (ev) => {
-      if (ev.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      const inside = r.top <= ev.clientY && ev.clientY <= r.bottom
-        && r.left <= ev.clientX && ev.clientX <= r.right;
-      if (!inside) dialog.close();
-    });
-  }
+  closeOnBackdrop(dialog);
   document.body.append(dialog);
 
   const fill = ({
@@ -1094,7 +1096,7 @@ const DEVICE_CONTEXT = {
   desktop: 'A desktop screen on a fast, wired connection',
 };
 
-function deviceLabel(s, tag = 'span', cls = 'device') {
+function deviceLabel(s, tag, cls) {
   const e = el(tag, cls);
   const icon = el('span', 'device-icon');
   icon.innerHTML = DEVICE_ICON[s];
@@ -1172,6 +1174,20 @@ const detailDevices = (state, pagesFor) => state.strategies
     key: s, label: DEVICE[s], icon: DEVICE_ICON[s], pages: pagesFor(s),
   }))
   .filter((d) => d.pages.every((pg) => pg.rec));
+
+// In a pair's details, the live page next to the EDS page: per score its value and the change
+// (as in the table: SEO without the aem.live noindex check), or why it couldn't be scored.
+const liveVs = (live, eds, url) => ({
+  url,
+  rec: live,
+  scores: live?.status === 'ok' ? live.scores : null,
+  reason: !live ? 'Not scored yet' : (live.status !== 'ok' && shortReason(live)) || '',
+  changes: SCORE_KEYS.map(([k]) => {
+    const c = compareValues('score', ratingOf(live, k), ratingOf(eds, k));
+    const rated = c.live !== live?.scores?.[k] || c.eds !== eds?.scores?.[k];
+    return { ...c, title: rated ? RATED_TIP : '' };
+  }),
+});
 
 // In the details, a page that failed: the same facts and advice as the error popup.
 const failedDetails = ({ url, rec }, device) => [
@@ -1307,7 +1323,6 @@ function renderResults(container, state, phase) {
       const r = comparison.strategies[active].rows[d.i];
       const idx = (key, list) => list.findIndex(([k]) => k === key);
       return {
-        d,
         r,
         failed: r.status !== 'Success',
         // a score under 90 on the EDS page (SEO without the aem.live noindex check)
@@ -1332,7 +1347,6 @@ function renderResults(container, state, phase) {
         const v = ratingOf(res, k);
         return typeof v === 'number' && v < 90;
       }),
-      worse: false,
       text: url.toLowerCase(),
       value: (key) => {
         if (key === 'page') return pathOf(url);
@@ -1488,10 +1502,12 @@ function renderResults(container, state, phase) {
       opener: (r) => () => openDetails({
         title: pathOf(r.eds),
         device: active,
-        devices: detailDevices(state, (s) => [
-          { label: 'EDS page', url: r.eds, rec: get(s, r.eds) },
-          { label: 'Live page', url: r.source, rec: get(s, r.source) },
-        ]),
+        // one page, the EDS page, with the live page's scores and the change under each score
+        devices: detailDevices(state, (s) => [{
+          url: r.eds,
+          rec: get(s, r.eds),
+          live: liveVs(get(s, r.source), get(s, r.eds), r.source),
+        }]),
         failed: failedDetails,
       }),
       onError: (r) => showRowError(
@@ -1502,7 +1518,6 @@ function renderResults(container, state, phase) {
       ),
     });
   };
-  const label = state.mode === 'source' ? 'Live page' : 'EDS page';
   const drawListTable = (rows) => {
     drawList(tableWrap, state, active, rows, {
       ...sortOpts,
@@ -1512,7 +1527,7 @@ function renderResults(container, state, phase) {
         openDetails({
           title: pathOf(url),
           device: active,
-          devices: detailDevices(state, (s) => [{ label, url, rec: get(s, url) }]),
+          devices: detailDevices(state, (s) => [{ url, rec: get(s, url) }]),
           failed: failedDetails,
         });
       },
@@ -1588,16 +1603,18 @@ function readyText(parsed) {
 
 // The lines skipped, with their reason (the first few, then a count).
 const MAX_ISSUES = 5;
-function renderIssues(box, issues) {
+// fromFile: the lines are the uploaded file's rows (the box shows only the valid ones)
+function renderIssues(box, issues, fromFile = false) {
   box.textContent = '';
   box.hidden = !issues.length;
   if (!issues.length) return;
   const n = issues.length;
-  box.append(el('p', 'issues-title', `${n} line${n === 1 ? '' : 's'} skipped`));
+  const what = fromFile ? 'row' : 'line';
+  box.append(el('p', 'issues-title', `${n} ${what}${n === 1 ? '' : 's'}${fromFile ? ' of the file' : ''} skipped`));
   const ul = el('ul');
   issues.slice(0, MAX_ISSUES).forEach(({ line, text, reason }) => {
     const li = el('li');
-    li.append(el('strong', '', `Line ${line}: `), reason, el('code', '', text.length > 90 ? `${text.slice(0, 89)}…` : text));
+    li.append(el('strong', '', `${fromFile ? 'Row' : 'Line'} ${line}: `), reason, el('code', '', text.length > 90 ? `${text.slice(0, 89)}…` : text));
     ul.append(li);
   });
   if (n > MAX_ISSUES) ul.append(el('li', 'more', `and ${n - MAX_ISSUES} more`));
@@ -1637,7 +1654,7 @@ function init(block) {
     body: [
       section(
         'Paste addresses',
-        para('Enter one address per line. To compare, put the live address first and the EDS address second, separated by a comma.'),
+        para('Enter one address per line. To compare, put the live address first and the EDS address second, separated by a comma. Cells copied from a spreadsheet (two columns) work too.'),
         example('Score pages', [
           'https://main--mysite--myorg.aem.live/',
           'https://main--mysite--myorg.aem.live/about',
@@ -1694,13 +1711,14 @@ function init(block) {
   // addresses, not prose: keep writing assistants (e.g. Grammarly) out of the box
   ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly'].forEach((a) => paste.setAttribute(a, 'false'));
   ignoreAutofill(paste);
-  // The box grows with the list (CSS field-sizing); where that isn't supported, set its height.
-  if (!CSS.supports('field-sizing', 'content')) {
-    paste.addEventListener('input', () => {
-      paste.style.height = 'auto';
-      paste.style.height = `${paste.scrollHeight + 2}px`;
-    });
-  }
+  // The box grows with the list (CSS field-sizing); where that isn't supported, set its height
+  // (after typing, and when the tool fills it).
+  const fitBox = () => {
+    if (CSS.supports('field-sizing', 'content')) return;
+    paste.style.height = 'auto';
+    paste.style.height = `${paste.scrollHeight + 2}px`;
+  };
+  paste.addEventListener('input', fitBox);
   const info = el('p', 'info');
   info.setAttribute('aria-live', 'polite');
   const issues = el('div', 'issues');
@@ -2120,15 +2138,17 @@ function init(block) {
     saveNow();
   };
 
-  const show = (parsed, name) => {
+  const show = (parsed, name, fromFile = false) => {
     input.fileName = name;
     input.mode = parsed.mode;
     input.pairs = parsed.pairs;
     info.textContent = readyText(parsed);
     info.dataset.tone = parsed.pairs.length ? 'ready' : 'error';
-    renderIssues(issues, parsed.issues);
+    renderIssues(issues, parsed.issues, fromFile);
     updateRun();
   };
+  // the name of the file the box's list came from (for the Excel report), while it's there
+  let listFrom = '';
   // an input that can't be read at all (no address column, not a CSV file)
   const showError = (message) => {
     info.textContent = message;
@@ -2148,8 +2168,18 @@ function init(block) {
     fileName.textContent = file.files[0]?.name || '';
     if (!file.files[0]) return;
     paste.value = '';
+    listFrom = '';
+    fitBox();
     try {
-      show(await parseFile(file.files[0]), file.files[0].name);
+      const parsed = await parseFile(file.files[0]);
+      show(parsed, file.files[0].name, true);
+      // the file's valid rows in the box, as "live,EDS" or one address per line, to read and
+      // edit; a list of live pages only can't be written there (a single address is an EDS page)
+      if (parsed.mode !== 'source') {
+        paste.value = listText(parsed.pairs);
+        listFrom = file.files[0].name;
+        fitBox();
+      }
     } catch (e) {
       showError(e.message);
     }
@@ -2157,10 +2187,32 @@ function init(block) {
 
   paste.addEventListener('input', () => {
     file.value = '';
-    fileName.textContent = '';
     clearInput();
-    if (!paste.value.trim()) return;
-    show(parseText(paste.value), 'pasted-urls');
+    if (!paste.value.trim()) {
+      listFrom = '';
+      fileName.textContent = '';
+      return;
+    }
+    // edited after an upload: still that file's list (its name stays, for the report)
+    if (!listFrom) fileName.textContent = '';
+    show(parseText(paste.value), listFrom || 'pasted-urls');
+  });
+  // Cells copied from Excel, Google Sheets or Numbers arrive with a tab between the columns: put
+  // a comma there instead, so the box shows the "live,EDS" layout it describes.
+  paste.addEventListener('paste', (e) => {
+    const text = e.clipboardData?.getData('text/plain') || '';
+    if (!text.includes('\t')) return;
+    e.preventDefault();
+    // empty cells are dropped (columns left blank between them, or after), but an empty first
+    // cell is kept: a row without its live address says so
+    const rows = text.replace(/\r\n?/g, '\n').split('\n').map((row) => {
+      const cells = row.split('\t').map((c) => c.trim());
+      const kept = cells.filter(Boolean);
+      return (cells[0] === '' && kept.length ? ['', ...kept] : kept).join(',');
+    });
+    while (rows.length && !rows[rows.length - 1]) rows.pop();
+    paste.setRangeText(rows.join('\n'), paste.selectionStart, paste.selectionEnd, 'end');
+    paste.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
   start.addEventListener('click', async () => {
@@ -2203,6 +2255,8 @@ function init(block) {
     boxes.forEach((b) => { b.checked = state.strategies.includes(b.value); });
     if (state.mode !== 'source') {
       paste.value = listText(state.pairs);
+      if (state.fileName !== 'pasted-urls') listFrom = state.fileName;
+      fitBox();
       show(parseText(paste.value), state.fileName);
     }
     drawBar(phase, Object.keys(state.results).length, state.jobs.length, run.ms, {

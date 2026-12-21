@@ -24,7 +24,7 @@
  * @param {string} input
  * @returns {string[][]}
  */
-export function parseCsv(input) {
+function parseCsv(input) {
   const text = input.replace(/^\uFEFF/, '');
   const rows = [];
   let row = [];

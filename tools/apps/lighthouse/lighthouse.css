@@ -525,7 +525,6 @@ a { color: var(--s2-blue-900); }
   background: var(--s2-gray-100);
 }
 
-.lhx .device,
 .lhx .device-tab {
   display: inline-flex;
   gap: 6px;
@@ -783,35 +782,16 @@ a { color: var(--s2-blue-900); }
 
 .lhx .score-vs .chip { min-width: 0; }
 
-.lhx .cmp-table td.page-cell,
-.lhx .cmp-table td.status-cell {
-  text-align: left;
-  white-space: normal;
-}
-
 .lhx .cmp-table td.page-cell {
   min-width: 12rem;
   max-width: 20rem;
-}
-
-/* the page's path */
-.lhx .page-cell strong {
-  font-weight: 700;
-  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
 }
 
 .lhx .vital .live { color: var(--muted); }
 .lhx .vital.better strong { color: var(--good-ink); }
 .lhx .vital.worse strong { color: var(--bad-ink); }
-.lhx .status-cell.failed { color: var(--bad-ink); }
-.lhx .status-cell.partial { color: var(--warn-ink); }
-
-.lhx .status-cell .err {
-  max-width: 16rem;
-  font-size: 12px;
-  line-height: 16px;
-}
-
 .lhx tbody tr:last-child td { border-bottom: 0; }
 
 .lhx textarea:focus-visible,
@@ -1505,7 +1485,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   overflow-wrap: anywhere;
 }
 
-/* the device (Mobile / Desktop, when both were run), then EDS page / Live page */
+/* the device (Mobile / Desktop, when both were run) */
 .lhx-panel-switches {
   display: flex;
   flex-wrap: wrap;
@@ -1597,6 +1577,44 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 .lhx-panel-scores .good .num { color: var(--good-ink); }
 .lhx-panel-scores .average .num { color: var(--warn-ink); }
 .lhx-panel-scores .poor .num { color: var(--bad-ink); }
+
+/* a pair's EDS page: the live score and the change under each score */
+.lhx-panel-scores .vs {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lhx-panel-scores .lhx-vs-chip {
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--na-bg);
+  color: var(--s2-gray-800);
+  font-weight: 700;
+}
+
+.lhx-panel-scores .lhx-vs-chip.better {
+  background: var(--good-bg);
+  color: var(--good-ink);
+}
+
+.lhx-panel-scores .lhx-vs-chip.worse {
+  background: var(--bad-bg);
+  color: var(--bad-ink);
+}
+
+.lhx-panel-body .lhx-live-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lhx-live-error { margin-top: 12px; }
 
 /* Performance / Accessibility / Best Practices / SEO / Real visitors: they stay at the top
    while the list scrolls */

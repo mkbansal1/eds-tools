@@ -57,6 +57,9 @@ Every source file of ours starts with the Apache 2.0 licence header ("Copyright 
 Incorporated"), as `adobe-rnd/aem-apps` requires. Keep it on new files. ExcelJS keeps its own licence
 banner.
 
+`scripts/details.js` also exports the small helpers `lighthouse.js` shares with it (`el`,
+`link`, `AEM_HOST`, `closeOnBackdrop`), so they exist once.
+
 The layout follows `adobe-rnd/aem-apps`: `<name>.html`, `<name>.js` and `<name>.css` at the top of
 the folder, helper modules in a named subfolder (`scripts/`), and the one library in `vendor/`.
 
@@ -70,7 +73,8 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    key** aborts a run, clears it and shows step 1) and "Show the Core Web Vitals … in the results
    table" (`lh-settings`, `{ vitals }`, off by default). **Save** refuses an invalid key, stores
    both, and redraws the results. Both are kept in this tab only (the owner's choice).
-1. **Input** (the owner's decision, Dec 2026: pasted text or a CSV file, **commas only**):
+1. **Input** (the owner's decision, Dec 2026: pasted text or a CSV file, **commas only**; on 21
+   Dec the owner asked for spreadsheet cells pasted with tabs to work too):
    - **CSV upload** (`scripts/csv.js`): `.csv` files only (others get a message to save as CSV
      (Comma delimited) from Excel). RFC 4180: quoted fields may hold commas, line breaks and
      doubled quotes; a byte-order mark and blank lines are ignored. The first row names the
@@ -78,7 +82,11 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      is `eds`, `Source URL` is `source` (aliases: `Live URL`, `Source`, `Live`, `EDS`, `AEM URL`,
      `Page URL`, any case). A file saved with semicolons has one column named
      `Source URL;EDS URL`, so it gets the "No address column found" message.
-   - **Pasted text:** split on line breaks, then on commas. One address per line is `eds`, two
+   - **Pasted text:** split on line breaks, then on commas or tabs (`cellsOf`; spaces between two
+     full addresses also become a comma, `BETWEEN_ADDRESSES`). Pasting text with tabs (cells
+     copied from Excel, Sheets or Numbers) puts commas in the box instead (a `paste` handler:
+     empty cells and trailing empty rows dropped, an empty first cell kept so a missing live
+     address is reported; then an `input` event). One address per line is `eds`, two
      (live, EDS) is `pairs`; the layout most lines use wins (a tie is `eds`), and lines in the
      other layout, or with more than two addresses, are skipped with a reason. A first line
      without `http(s)://` (a copied header row) is ignored.
@@ -106,6 +114,13 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      browser from `SAMPLE_ROWS` as a Blob URL, `lighthouse-scores-sample.csv`, both columns and
      three made-up pairs. There is no sample file in the repository: the rows live next to the
      code that reads them, so the two can't drift apart.
+   - **After an upload** (the owner's ask, 21 Dec): the file's valid rows go into the box as
+     `listText` ("live,EDS" or one address per line; `fitBox` sets its height where
+     `field-sizing` isn't supported), and its skipped rows show as "Row N" ("2 rows of the file
+     skipped", `renderIssues(…, fromFile)`). Editing the box reads it as pasted text but keeps
+     the file's name for the report (`listFrom`, also set when a reload restores a file's run);
+     emptying the box clears it. A live-only file (`source` mode) isn't written to the box: a
+     single address there is an EDS page.
 2. **The list in the form vs the run's list:** the form's list (`input`) becomes the run's list
    (`state`) only when **Run analysis** is clicked. Editing the form during or after a run never
    changes the results. **Run analysis** stays disabled during a run.
@@ -122,7 +137,21 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      its icon the only spinner. An error that stops the run brings the form back (focus on
      **Run analysis**) with the message under it.
 3. **Jobs:** one per unique URL and strategy, ordered URL by URL (a page's Mobile and Desktop run
-   together).
+   together). A live page compared with an EDS page is `lite` (the owner's ask, 21 Dec): its
+   request adds Google's `fields` option (`LIVE_FIELDS`: the run facts, `runWarnings`,
+   `runtimeError`, the category scores and `loadingExperience`; the owner's "option A"), so the
+   answer is about 1 KB instead of up to 1 MB. Google can't trim inside `audits` (a map): the
+   owner's checks on 21 Dec showed `audits/*/score` and `audits/<id>/numericValue` both refused,
+   so no audits are asked for: live pages have no timings (n/a), no `is-crawlable` flag and no
+   SEO rating without noindex. Google still runs the full test: it takes as
+   long and is one request of the quota. `parseResult(json, lite)` keeps no details
+   (the popup shows a pair's EDS page only, with the live scores under it). EDS pages and live
+   pages scored on their own get the full answer. A live error page is caught only by the run
+   warnings ("(Status code: 404)") or a runtime error; one Lighthouse doesn't warn about is
+   scored. If the code isn't known the row says "Error page" (`PAGE_HTTP_ERROR`). If Google
+   refuses the field list (any 400 that isn't a Lighthouse page error or a key problem: on 21
+   Dec the lists with audits got a 400 for every live page), that page is asked again without
+   it and `liveFieldsRefused` sends the rest of the session's live pages in full.
 4. **Scheduling:** 2 requests in flight, at least 250 ms between request starts, 120 s timeout per
    request. **Each request is sent once** (the owner's decision, Dec 2026: Google's answers are
    slow, and the old automatic retries and 30 s / 60 s retry passes made a run look stuck). No
@@ -162,8 +191,8 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      opens the same as it. A row with no scored page opens the error popup (`showRowError`, the
      shared `makeDialog` in red): per failed page `errorFacts` (address, device, error type,
      page or HTTP status, Google's message), then "What to do" (`errorAdvice`) and **Open the
-     page**. A half-failed pair opens the details, whose failed page's tab shows the same facts
-     and advice (`row.failed`). After the run, the note says how many rows couldn't be fully
+     page**. A half-failed pair opens the details, which show the same facts and advice for
+     the failed page (`row.failed`): under the scores when it's the live page. After the run, the note says how many rows couldn't be fully
      scored.
    - **The Live vs EDS table** (`drawPairs`; the owner: 12 score columns were too much): one
      column per score (header: the name and "EDS · vs Live"); each cell (`scoreCell`) shows the
@@ -187,7 +216,15 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    Speed Index, TTI, Max Potential FID, the `is-crawlable` audit and CrUX field data.
 9. **A page's details** (`scripts/details.js`, Dec 2026, the owner's ask: "more details from
    Lighthouse on clicking a row, with actionable next steps"; owner's choices: a popup (first a side panel; the owner then preferred a centred popup), all
-   four kinds of details, EDS advice, pairs open on EDS with Live on a tab):
+   four kinds of details, EDS advice; a pair shows only its EDS page, with the live score and
+   the change under each score (the owner, 21 Dec: no Live page tab)):
+   - A pair's page has `live` (`liveVs` in `lighthouse.js`): the live `url` (a second header
+     line, "Compared with the live page …"), `rec`, `scores`, `reason` and per score `changes`
+     (`compareValues` on `ratingOf`, as in the table, with `RATED_TIP` when SEO is rated
+     without the noindex check). Each score shows "Live N" and a `.lhx-vs-chip` (better /
+     worse / same). A failed live page: a `.run-error.lhx-live-error` box under the scores
+     ("The live page couldn't be scored", `row.failed`); a failed EDS page: its error, then
+     "The live page's scores: …".
    - `extractDetails(json)` runs in `parseResult` and keeps a compact `rec.details`: the lab
      metrics with their audit score; per category the failed audits (score < 0.9, not
      `notApplicable` / `manual` / `informative` / `error`, groups other than `metrics` and
@@ -214,14 +251,14 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    - `openDetails(row)` builds the popup (`<dialog class="lhx-panel">`, centred, a fixed size so
      switching tabs doesn't make it jump: min(820px, 100vw − 32px) × min(860px, 100dvh − 48px),
      almost full screen on phones; `showModal()`,
-     `closedby="any"` with the Safari fallback): head (path, device, address), then the
-     switches (`.lhx-panel-switches`, `switchGroup`): **Mobile / Desktop** (`.lhx-panel-devices`,
-     icon + `data-device`, the active one filled with the device colour) when the run had both
-     devices, and EDS / Live for pairs; the scores, category tabs with counts (`role="tab"`, sticky while the list
+     `closedby="any"` with the Safari fallback, `closeOnBackdrop`): head (path, device, address;
+     for a pair also the live address), then the switch (`.lhx-panel-switches`, `deviceSwitch`):
+     **Mobile / Desktop** (`.lhx-panel-devices`, icon + `data-device`, the active one filled
+     with the device colour) when the run had both devices; the scores, category tabs with counts (`role="tab"`, sticky while the list
      scrolls), the tab's content, a footer with **Close** and **Open in PageSpeed Insights**.
      Lighthouse's markdown is rendered only as text, `[links](https://…)` and `` `code` ``.
    - `openDetails({ title, devices, device, failed })`: `devices` is one entry per device the
-     run had (`detailDevices`: key, label, icon and its pages, each `{ label, url, rec }`),
+     run had (`detailDevices`: key, label, icon and its one page, `{ url, rec, live? }`),
      left out when a page of it has no result yet; `device` is the one the results show, where
      the popup opens. Switching device keeps the page (EDS / Live) and the category tab: the
      owner asked for both devices in the popup, since the data is already there.
@@ -401,7 +438,8 @@ storage, they last until the page is reloaded.
   audits, `is-crawlable`), a delay, and an HTTP 400 for chosen URLs. Check:
   - pasting: comma pairs (with a space after the comma), a header line, single addresses with
     a blank and an invalid line, mixed layouts (the minority skipped), a space or a tab between
-    two addresses (skipped, with the comma hint);
+    two addresses (read as a pair); spreadsheet cells pasted with tabs (commas in the box, a
+    header row, empty columns);
   - the EDS rule: `.aem.page`, another domain, `http://`, `main--site.aem.live`,
     `main--my--site--org.aem.live` skipped with their reasons; `feature-x--my-site--my-org`
     accepted; pairs with a single address, three addresses, a live address without `https://`,
@@ -427,8 +465,8 @@ storage, they last until the page is reloaded.
     one runs, in order; the quiet placeholder, no tiles, a single spinner (the run bar's) and
     the focus on Cancel; Download disabled; each URL requested once per
     device, also `NOT_HTML` (no retries); after the run, the failed pair red with its reason
-    (popup: sections) and the half-failed pair orange (details: the error and advice on the EDS
-    tab, the scores on Live; focus back on the page name); Cancel keeps the finished rows;
+    (popup: sections) and the half-failed pair orange (details: the failed page's error and
+    advice; focus back on the page name); Cancel keeps the finished rows;
     the focus on **Edit pages** after the run and after Cancel;
   - a page's details: Google's answer is Lighthouse's own sample report
     (`core/test/results/sample_v2.json` of the Lighthouse repository, v13), served by the local
@@ -436,8 +474,10 @@ storage, they last until the page is reloaded.
     (download it there first; it isn't in the repository): the panel opens from the page name and
     from a click on the row, scores, tab counts, lab metrics, LCP element and parts, shifts, long
     tasks, sorted issues with their tips and items, code in titles, field data for the page / the
-    site / none, the EDS and Live tabs of a pair; with both devices the Mobile / Desktop switch
-    (Desktop keeps the Live page and the SEO tab, the subtitle and the PageSpeed link say
+    site / none; a pair: no page switch, the live score and the change under each EDS score,
+    a failed live page's error under the scores, a failed EDS page's error with the live
+    scores; with both devices the Mobile / Desktop switch (Desktop keeps the comparison and
+    the tab, the subtitle and the PageSpeed link say
     Desktop, cyan when active); no link out in the table; Esc and focus back, 375px;
   - pages with an error status (mocked 200 answers): a 404 through `http-status-code` and
     `network-requests`, a 404 only in `runWarnings`, a `runtimeError` with "(Status code: 500)",
@@ -460,6 +500,13 @@ storage, they last until the page is reloaded.
     ("run at"), form (list and devices), details and Excel; a run too big for the storage
     (setItem refusing the details): kept without them, the popup says so; a reload during a
     run: "Interrupted", the finished rows. Every other test removes the kept run first;
+  - scores-only live pages (a mock that trims its answer like `fields`): live pages of pairs
+    sent with `fields`, EDS pages and a live-only CSV list without; the live row's scores,
+    no timings (n/a) and the field data, a live 404 in the run warnings still failed ("404 ·
+    Page not found"), a live `NOT_HTML` failed
+    (not taken for a refused list), Excel; a refused field
+    list ("Request contains an invalid argument."): that page asked again in full, the rest in
+    full;
   - in a frame (an iframe on a test page): `html.in-frame`, and the form works;
   - 375px wide: no sideways scrolling.
 - **Real run:** with a real key on public made-up or own pages, both strategies; open the Excel
@@ -467,7 +514,7 @@ storage, they last until the page is reloaded.
 - **Screenshots** (`screenshots/`, in the README): the
   mocked API, made-up sites, 1280px wide: `0-setup` (step 1), `1-form` (pairs pasted),
   `2-compare` (the run bar and the pairs results, both devices), `3-scores` (EDS-only results, Mobile), `4-help` (the
-  Adding pages popup), `5-details` (a page's details on Desktop, Live page, an issue open),
+  Adding pages popup), `5-details` (a pair's details on Desktop: the EDS scores with the live score and change),
   `6-settings`. Keep each under about
   120 KB.
 
@@ -504,12 +551,16 @@ score in the comparison; Settings' key field without × and Remove key as a link
 analysis** at the bottom right of the form; the form folds into a run bar while it runs (what,
 how far, time left; Edit pages after); a Mobile / Desktop switch in the details popup when both
 ran; no links out of the results table (the ↗ is gone). Then: sorting by column and filters (Below 90, EDS worse than Live, not
-scored, by address); the last run kept in the tab across a reload.
+scored, by address); the last run kept in the tab across a reload. 21 Dec: live pages compared
+with EDS ask Google for the scores only (`fields`; the owner checked the field list in the
+browser); a pair's details show only the EDS page, with the live score and change under each
+score.
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the
    Experience Workspace address above, a run, the Excel download from inside the frame.
-2. **A real run** with a real key, after the changes above.
+2. **A real run** with a real key, after the changes above: also check that Google accepts
+   `LIVE_FIELDS` (the live rows have scores and field data; a live 404 fails).
 3. Optionally add it to the **DA Marketplace** (ask first): Title *Lighthouse Scores*, Category
    *Extension*, Type *App*, Status *Early Access*, Doc Url this folder's README, Try Url the
    Experience Workspace address, Logo `icon.svg`.

@@ -80,6 +80,10 @@ address and the EDS address on the same line, **separated by a comma**:
 https://www.example.com/about,https://main--mysite--myorg.aem.live/about
 ```
 
+You can also copy the two columns from Excel, Google Sheets or Numbers (or from a CSV file
+open in one of them) and paste them: the tab between the cells becomes a comma in the box.
+Spaces between two full addresses also count as a separator.
+
 Use the same layout on every line: the layout most lines use counts, and lines in the other
 layout are skipped. A first line without an address (a header row) is ignored.
 
@@ -101,6 +105,10 @@ https://www.example.com/products,https://main--mysite--myorg.aem.live/products
 https://www.example.com/about,https://main--mysite--myorg.aem.live/about
 ```
 
+- After the upload, the file's valid rows show in **Pages** in the pasted layout (`live,EDS`, or
+  one address per line), so you can check and edit them; the report keeps the file's name. A
+  file of live pages only stays a file: its pages aren't shown in the box (a single address
+  there means an EDS page).
 - Only commas separate values: in Excel, save the list with **File > Save As > CSV (Comma
   delimited)**. Excel files (`.xlsx`, `.xls`) aren't uploaded directly.
 - Column names are read in upper or lower case; `Live URL`, `AEM URL` and `URL` work too.
@@ -109,7 +117,7 @@ https://www.example.com/about,https://main--mysite--myorg.aem.live/about
   `http://` are skipped.
 - **Live addresses** can be any full address that starts with `https://` (or `http://`).
 - Lines that don't follow these rules are **skipped**, and a warning under the box lists each one
-  with its line number and the reason. The valid lines can still run. A page listed twice is
+  with its line number (for a file, its row number in the file) and the reason. The valid lines can still run. A page listed twice is
   scored once.
 - **Run analysis** stays disabled until there is at least one valid page and Mobile, Desktop or
   both; a note under the button says what's missing.
@@ -166,7 +174,13 @@ Excel report adds it. New or low-traffic sites usually have none.
 ## A page's details
 
 Select a row to open its details in a popup (Esc, **Close** or a click outside closes it). For a
-live and EDS pair it opens on the **EDS page**, with the **Live page** on a second tab. When the
+live and EDS pair it shows the **EDS page**, with the live page's score and the change under
+each of its scores (for example "Live 25 +7", green when EDS is better, red when worse) and the
+live address in the header. If the live page couldn't be scored, its error and what to do show
+under the scores. The live page has no details of its own: to keep the run light, the tool asks
+Google for just the scores of live pages it compares with EDS (open the live address in
+PageSpeed Insights for its full report). Live pages scored on their own get the full details.
+When the
 run used both devices, a **Mobile / Desktop** switch at the top shows the other device's report
 without leaving the popup; it keeps the page and the tab you're on. The popup opens on the
 device the results show.
@@ -201,7 +215,7 @@ explained instead of fixed: for example *Page is blocked from indexing* on aem.p
 which ask search engines not to index them. **Open in PageSpeed Insights** opens Google's full
 report for the page.
 
-![A page's details on Desktop for the live page: the Mobile / Desktop switch, the EDS and Live tabs, the category tabs with their issue counts, and an open issue with its explanation, the Edge Delivery Services next step and the files involved (addresses from Lighthouse's own test page)](screenshots/5-details.png)
+![A page's details on Desktop for an EDS page compared with its live page: the Mobile / Desktop switch, the four EDS scores with the live score and the change under each, the category tabs with their issue counts, the lab metrics and the Largest Contentful Paint element with an Edge Delivery Services next step (addresses from Lighthouse's own test page)](screenshots/5-details.png)
 
 ## The Excel report
 
@@ -244,6 +258,12 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 - Keep the tab open: a run can't continue after the tab is closed.
 - Scores move a little from run to run (that's Lighthouse); compare averages over several pages
   rather than single numbers.
+- In a live and EDS comparison, the tool asks Google for only the live pages' scores (and their
+  real-visitor data): the answers are smaller, not faster, as Google still runs the full test
+  and each page is still one request of your quota. So live pages have **no timings** (LCP, CLS
+  and the others show n/a for Live, in the table and in Excel) and no details in the popup. A live page
+  that answers with an error status is still marked failed when Google reports it (it usually
+  does, with the status code).
 - Each page is requested once: Google's answers are slow, so the tool doesn't retry by itself.
   If a page fails, check it (select its row to see what Google got) and run it again.
 - The tool doesn't find pages: give it the list. (Browsers can't read another site's
@@ -257,7 +277,7 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 | "Upload a CSV file" | Excel files can't be uploaded: in Excel, choose **File > Save As > CSV (Comma delimited)**. |
 | "EDS address must use .aem.live, not .aem.page" / "must end with .aem.live" / "must be in the form …" | Use the page's aem.live address: `https://<branch>--<repo>--<org>.aem.live/…`. |
 | "Only one address" / "Two addresses, but the other lines have one" | Some lines have one address and others two: score them in separate runs, or complete the pairs. |
-| "Separate the two addresses with a comma" | Two addresses on a line are separated by a space or a tab: put a comma between them. |
+| "Separate the two addresses with a comma" | Two addresses on a line run together without a separator that the tool recognises: put a comma between them. |
 | "A Google API key starts with "AIza"" / "has 39 characters" | The key isn't complete or isn't a Google API key: copy it again from Google Cloud. |
 | A red row, "Page status 404 Not Found" | The page doesn't exist at that address (Lighthouse would only have scored the "not found" page, so the tool shows no scores for it). Check the address and that the page is published on aem.live. |
 | A red row, "Page status 5xx" | The site returned a server error for the page: open it to check it, then run it again later. |

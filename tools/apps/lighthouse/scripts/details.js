@@ -76,7 +76,6 @@ function cellText(v) {
 const LABEL_TYPES = ['url', 'node', 'source-location', 'text', 'code'];
 const VALUE_TYPES = ['bytes', 'ms', 'timespanMs', 'numeric'];
 
-// The rows of a table: what (a URL, an element, a text) and how much (time, bytes, score).
 const headingLabel = (h) => (typeof h?.label === 'string' ? h.label : h?.text || '');
 
 // The rows of a table: what (a URL, an element, a text), how much (time, bytes, score) and a
@@ -233,7 +232,7 @@ function fieldOf(json) {
     const value = kind === 'cls' ? (m.percentile / 100).toFixed(2) : ms(m.percentile);
     return { label, value, category: m.category };
   }).filter(Boolean);
-  return metrics.length ? { scope: usePage ? 'page' : 'origin', overall: source.overall_category, metrics } : null;
+  return metrics.length ? { scope: usePage ? 'page' : 'origin', metrics } : null;
 }
 
 /** The details the panel shows, from a PageSpeed Insights answer. */
@@ -343,18 +342,19 @@ const TIP_FOR = {
   'link-text': 'linkText',
   'crawlable-anchors': 'anchors',
 };
-export const edsTip = (id) => TIP[TIP_FOR[id]] || '';
+const edsTip = (id) => TIP[TIP_FOR[id]] || '';
 
 /* ---------- the details popup ---------- */
 
-function el(tag, cls, text) {
+// Shared with lighthouse.js: an element with a class and text, and a link to a new tab.
+export function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text !== undefined && text !== null) e.textContent = text;
   return e;
 }
 
-function link(text, href) {
+export function link(text, href) {
   const a = el('a', '', text);
   a.href = href;
   a.target = '_blank';
@@ -391,7 +391,7 @@ function richText(text) {
 }
 
 // One row of a list: what (with its markup), and how much.
-function rowList(rows, more) {
+function rowList(rows) {
   const ul = el('ul', 'lhx-rows');
   rows.forEach((r) => {
     const li = el('li');
@@ -401,12 +401,11 @@ function rowList(rows, more) {
     if (r.code) li.append(el('code', '', r.code));
     ul.append(li);
   });
-  if (more) ul.append(el('li', 'more', `and ${more} more`));
   return ul;
 }
 
 // Adobe preview/live hosts ask search engines not to index them (X-Robots-Tag: noindex).
-const AEM_HOST = /^https?:\/\/[^/]+\.(aem|hlx)\.(page|live)(\/|$)/i;
+export const AEM_HOST = /^https?:\/\/[^/]+\.(aem|hlx)\.(page|live)(\/|$)/i;
 // Issues that are expected on some pages, and why.
 const EXPECTED = {
   'is-crawlable': (url) => (AEM_HOST.test(url)
@@ -531,7 +530,7 @@ function performanceTab(d, url) {
   out.push(block('Lab metrics', lab));
   if (d.lcp) {
     const nodes = [];
-    if (d.lcp.element) nodes.push(rowList([{ label: d.lcp.element.label, code: d.lcp.element.code, value: '' }], 0));
+    if (d.lcp.element) nodes.push(rowList([{ label: d.lcp.element.label, code: d.lcp.element.code, value: '' }]));
     if (d.lcp.phases.length) {
       const total = d.lcp.phases.reduce((a, p) => a + p.ms, 0) || 1;
       const bars = el('ul', 'lhx-phases');
@@ -547,8 +546,8 @@ function performanceTab(d, url) {
     const tip = el('p', 'lhx-tip-inline', TIP.lcp);
     out.push(block('Largest Contentful Paint element', ...nodes, tip));
   }
-  if (d.shifts.length) out.push(block('Elements that shifted the layout', rowList(d.shifts, 0)));
-  if (d.longTasks.length) out.push(block('Longest main-thread tasks', rowList(d.longTasks, 0)));
+  if (d.shifts.length) out.push(block('Elements that shifted the layout', rowList(d.shifts)));
+  if (d.longTasks.length) out.push(block('Longest main-thread tasks', rowList(d.longTasks)));
   out.push(block('What to improve', issueList(d.issues.performance, 'No performance issues found.', url)));
   return out;
 }
@@ -568,6 +567,18 @@ function fieldTab(field) {
   return [el('p', 'lhx-scope', scope), dl];
 }
 
+// Safari doesn't support closedby yet: close a dialog on a click on its backdrop.
+export function closeOnBackdrop(dialog) {
+  if ('closedBy' in HTMLDialogElement.prototype) return;
+  dialog.addEventListener('click', (ev) => {
+    if (ev.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    const inside = r.top <= ev.clientY && ev.clientY <= r.bottom
+      && r.left <= ev.clientX && ev.clientX <= r.right;
+    if (!inside) dialog.close();
+  });
+}
+
 let panel = null;
 
 function makePanel() {
@@ -575,34 +586,23 @@ function makePanel() {
   dialog.id = 'lh-details';
   dialog.setAttribute('closedby', 'any');
   dialog.setAttribute('aria-labelledby', 'lh-details-title');
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    dialog.addEventListener('click', (ev) => {
-      if (ev.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      const inside = r.top <= ev.clientY && ev.clientY <= r.bottom
-        && r.left <= ev.clientX && ev.clientX <= r.right;
-      if (!inside) dialog.close();
-    });
-  }
+  closeOnBackdrop(dialog);
   document.body.append(dialog);
   return dialog;
 }
 
-// A switch of buttons (aria-pressed): the devices, or the EDS and Live pages of a pair.
-function switchGroup(cls, label, items, current, onPick) {
-  const group = el('div', cls);
+// The Mobile / Desktop switch: a group of buttons (aria-pressed).
+function deviceSwitch(devices, current, onPick) {
+  const group = el('div', 'lhx-panel-pages lhx-panel-devices');
   group.setAttribute('role', 'group');
-  group.setAttribute('aria-label', label);
-  items.forEach((item, i) => {
+  group.setAttribute('aria-label', 'Device');
+  devices.forEach((d, i) => {
     const b = el('button', 'lhx-page-tab');
     b.type = 'button';
-    if (item.device) b.dataset.device = item.device;
-    if (item.icon) {
-      const icon = el('span', 'lhx-tab-icon');
-      icon.innerHTML = item.icon;
-      b.append(icon);
-    }
-    b.append(item.label);
+    b.dataset.device = d.key;
+    const icon = el('span', 'lhx-tab-icon');
+    icon.innerHTML = d.icon;
+    b.append(icon, d.label);
     b.setAttribute('aria-pressed', String(i === current));
     b.addEventListener('click', () => onPick(i));
     group.append(b);
@@ -613,22 +613,24 @@ function switchGroup(cls, label, items, current, onPick) {
 /**
  * Opens the details popup for a row.
  * @param {{ title: string,
- *   devices: { key: string, label: string, icon?: string,
- *     pages: { label: string, url: string, rec: object }[] }[],
+ *   devices: { key: string, label: string, icon: string,
+ *     pages: { url: string, rec: object, live?: object }[] }[],
  *   device: string,
- *   failed?: (page: object, device: string) => Node[] }} row
- *   devices: each device the row was scored on (the popup switches between them); device: the
- *   one to open on; failed: what to show for a page that failed
+ *   failed: (page: object, device: string) => Node[] }} row
+ *   devices: each device the row was scored on (the popup switches between them), with its one
+ *   page (`pages[0]`: the EDS page of a pair, or the page of a list); device: the
+ *   one to open on; failed: what to show for a page that failed; live (a pair's EDS page): the
+ *   live page's `url`, `rec`, `scores` (null if it failed), `reason` and per score `changes`
+ *   ({ live, diff, verdict, title }), shown under the EDS scores
  */
 export function openDetails(row) {
   panel = panel || makePanel();
   let deviceIndex = Math.max(0, row.devices.findIndex((d) => d.key === row.device));
-  let pageIndex = 0;
   let tab = 'performance';
 
   const draw = () => {
     const device = row.devices[deviceIndex];
-    const page = device.pages[pageIndex] || device.pages[0];
+    const page = device.pages[0];
     const { rec } = page;
     panel.textContent = '';
 
@@ -639,6 +641,11 @@ export function openDetails(row) {
     const sub = el('p');
     sub.append(`${device.label} · `, link(page.url, page.url));
     heading.append(h, sub);
+    if (page.live) {
+      const vs = el('p');
+      vs.append('Compared with the live page ', link(page.live.url, page.live.url));
+      heading.append(vs);
+    }
     const x = el('button', 'lhx-dialog-x', '×');
     x.type = 'button';
     x.setAttribute('aria-label', 'Close');
@@ -646,52 +653,65 @@ export function openDetails(row) {
     head.append(heading, x);
     panel.append(head);
 
-    // the device (when both were run), then the EDS and Live pages of a pair; switching keeps
-    // the other choices and the category tab
-    const switches = el('div', 'lhx-panel-switches');
+    // the device (when both were run); switching keeps the category tab
     if (row.devices.length > 1) {
-      switches.append(switchGroup('lhx-panel-pages lhx-panel-devices', 'Device', row.devices.map((d) => ({
-        label: d.label, icon: d.icon, device: d.key,
-      })), deviceIndex, (i) => {
+      const switches = el('div', 'lhx-panel-switches');
+      switches.append(deviceSwitch(row.devices, deviceIndex, (i) => {
         deviceIndex = i;
         draw();
         panel.querySelector('.lhx-panel-devices [aria-pressed="true"]')?.focus();
       }));
+      panel.append(switches);
     }
-    if (device.pages.length > 1) {
-      switches.append(switchGroup('lhx-panel-pages', 'Page', device.pages, pageIndex, (i) => {
-        pageIndex = i;
-        draw();
-        panel.querySelector('.lhx-panel-pages:not(.lhx-panel-devices) [aria-pressed="true"]')?.focus();
-      }));
-    }
-    if (switches.childElementCount) panel.append(switches);
 
     const body = el('div', 'lhx-panel-body');
+    // the page's scores; for a pair's EDS page, the live score and the change under each
+    const { live } = page;
     const scoreList = () => {
       const scores = el('ul', 'lhx-panel-scores');
-      CATEGORIES.forEach(([key, label]) => {
+      CATEGORIES.forEach(([key, label], i) => {
         const s = rec.scores?.[key];
         const li = el('li', band(typeof s === 'number' ? s / 100 : null));
         li.append(el('span', 'num', s ?? 'n/a'), el('span', 'lbl', label));
+        if (live) {
+          const vs = el('span', 'vs');
+          vs.append(el('span', 'vs-live', `Live ${live.scores?.[key] ?? '–'}`));
+          const c = live.changes[i];
+          if (c.diff !== null) {
+            const chip = el('span', `lhx-vs-chip ${c.verdict}`, `${c.diff > 0 ? '+' : ''}${c.diff}`);
+            chip.title = c.title || `EDS ${c.verdict === 'same' ? 'about the same as' : `${c.verdict} than`} Live`;
+            vs.append(chip);
+          }
+          li.append(vs);
+        }
         scores.append(li);
       });
       return scores;
     };
+    // a pair whose live page failed: its error and what to do, under the scores
+    const liveNote = () => {
+      if (!live?.reason) return [];
+      if (!live.rec) return [el('p', 'lhx-live-note', `Live page: ${live.reason}.`)];
+      const box = el('div', 'run-error lhx-live-error');
+      box.append(el('h3', '', 'The live page couldn\'t be scored'), ...row.failed(live, device.key));
+      return [box];
+    };
     if (rec.status === 'ok' && !rec.details) {
       // kept after a reload without its details (the run was too big for the tab's storage)
-      body.append(scoreList(), el('p', 'lhx-none', rec.detailsDropped
+      body.append(scoreList(), ...liveNote(), el('p', 'lhx-none', rec.detailsDropped
         ? 'The scores were kept when the page was reloaded, but not the details: this run is too big to keep them all in the browser tab. Run the page again to see them here, or open it in PageSpeed Insights.'
         : 'No details for this page.'));
     } else if (rec.status !== 'ok') {
       const box = el('div', 'run-error');
-      box.append(el('h3', '', 'This page couldn\'t be scored'));
-      if (row.failed) box.append(...row.failed(page, device.key));
-      else box.append(el('p', '', rec.error || 'No details.'));
+      box.append(el('h3', '', 'This page couldn\'t be scored'), ...row.failed(page, device.key));
       body.append(box);
+      // the live page was scored: its scores still show
+      if (live?.scores) {
+        body.append(el('p', 'lhx-live-note', `The live page's scores: ${CATEGORIES.map(([k, l]) => `${l} ${live.scores[k] ?? 'n/a'}`).join(', ')}.`));
+      }
     } else {
       const d = rec.details;
-      body.append(scoreList());
+      body.append(scoreList(), ...liveNote());
 
       const tabs = el('div', 'lhx-panel-tabs');
       tabs.setAttribute('role', 'tablist');
