@@ -451,6 +451,13 @@ How the owner works with agents on this tool:
   `5-popup-reach` (a form few visitors reach). No dark or phone screenshots (the owner's choice).
   Hide the top bar (`.app-bar`) before taking them; keep each under ~120 KB;
   only open or made-up data.
+- **Demo video** (`screenshots/OpTel-Insight-Recording.mp4`, 2:33, 1280×720, ~39 MB; made for
+  GarageWeek, Dec 2026): linked from the user README through `video-poster.png` (its title frame
+  with a play button) to the file on `main--optel-insights--mkbansal1.aem.live`, as GitHub doesn't
+  play a video stored in the repository. The one exception to "only open or made-up data" (the
+  owner's decision): it shows a customer site's real data with the site anonymised. Before
+  replacing it, check every frame for the site's domain (titles, the address bar, captions, copied
+  prompts), its folder names in file paths (`/etc.clientlibs/<site>/…`) and the domain key.
 - **Browsers:** Chrome, Safari and Firefox checked by the owner (Dec 2026). Needs Safari 17.5+
   and Firefox 130+ (`light-dark()` in the nx2 tokens, exclusive `<details name>`, module workers with a fallback,
   form-associated custom elements).
@@ -484,6 +491,8 @@ How the owner works with agents on this tool:
   months); clues for errors with no location; Experience Workspace's form components with a
   fallback; clearer errors; WCAG contrast; moved to this repository (not the GarageWeek kit or
   samples); modules into `scripts/`; the command line removed; these notes.
+- **16 Dec, demo video:** the GarageWeek demo video in the user README (Watch the demo), on a
+  customer site's data with the site anonymised.
 
 ## 11. Status and next steps
 
