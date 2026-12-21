@@ -57,6 +57,9 @@ Every source file of ours starts with the Apache 2.0 licence header ("Copyright 
 Incorporated"), as `adobe-rnd/aem-apps` requires. Keep it on new files. ExcelJS keeps its own licence
 banner.
 
+`scripts/details.js` also exports the small helpers `lighthouse.js` shares with it (`el`,
+`link`, `AEM_HOST`, `closeOnBackdrop`), so they exist once.
+
 The layout follows `adobe-rnd/aem-apps`: `<name>.html`, `<name>.js` and `<name>.css` at the top of
 the folder, helper modules in a named subfolder (`scripts/`), and the one library in `vendor/`.
 
@@ -248,14 +251,14 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    - `openDetails(row)` builds the popup (`<dialog class="lhx-panel">`, centred, a fixed size so
      switching tabs doesn't make it jump: min(820px, 100vw − 32px) × min(860px, 100dvh − 48px),
      almost full screen on phones; `showModal()`,
-     `closedby="any"` with the Safari fallback): head (path, device, address), then the
-     switches (`.lhx-panel-switches`, `switchGroup`): **Mobile / Desktop** (`.lhx-panel-devices`,
-     icon + `data-device`, the active one filled with the device colour) when the run had both
-     devices, and EDS / Live for pairs; the scores, category tabs with counts (`role="tab"`, sticky while the list
+     `closedby="any"` with the Safari fallback, `closeOnBackdrop`): head (path, device, address;
+     for a pair also the live address), then the switch (`.lhx-panel-switches`, `deviceSwitch`):
+     **Mobile / Desktop** (`.lhx-panel-devices`, icon + `data-device`, the active one filled
+     with the device colour) when the run had both devices; the scores, category tabs with counts (`role="tab"`, sticky while the list
      scrolls), the tab's content, a footer with **Close** and **Open in PageSpeed Insights**.
      Lighthouse's markdown is rendered only as text, `[links](https://…)` and `` `code` ``.
    - `openDetails({ title, devices, device, failed })`: `devices` is one entry per device the
-     run had (`detailDevices`: key, label, icon and its pages, each `{ label, url, rec }`),
+     run had (`detailDevices`: key, label, icon and its one page, `{ url, rec, live? }`),
      left out when a page of it has no result yet; `device` is the one the results show, where
      the popup opens. Switching device keeps the page (EDS / Live) and the category tab: the
      owner asked for both devices in the popup, since the data is already there.

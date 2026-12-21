@@ -81,9 +81,7 @@ function styleHeader(ws, count, opts = {}) {
     };
   });
   if (opts.freeze !== false) {
-    ws.views = [opts.xSplit
-      ? { state: 'frozen', xSplit: opts.xSplit, ySplit: 1 }
-      : { state: 'frozen', ySplit: 1 }];
+    ws.views = [{ state: 'frozen', ySplit: 1 }];
   }
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: count } };
 }

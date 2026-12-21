@@ -21,7 +21,9 @@
  * browser except the calls to Google.
  */
 import readCsv, { toCsv } from './scripts/csv.js';
-import { extractDetails, openDetails } from './scripts/details.js';
+import {
+  AEM_HOST, closeOnBackdrop, el, extractDetails, link, openDetails,
+} from './scripts/details.js';
 import {
   checkApiKey, checkEds, checkSource, EDS_FORMAT, NEEDS_COMMA,
 } from './scripts/validate.js';
@@ -33,8 +35,6 @@ const PSI_ENDPOINT = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed
 const CONCURRENCY = 2;
 const MIN_SPACING_MS = 250;
 const TIMEOUT_MS = 120000;
-// Adobe-hosted preview/live domains always send "X-Robots-Tag: noindex".
-const AEM_HOST = /^https?:\/\/[^/]+\.(aem|hlx)\.(page|live)(\/|$)/i;
 // Google got no normal web page back from the site.
 const DOC_ERROR = /NOT_HTML|FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST/;
 // A live page compared with its EDS page gets only its scores, the run's facts and warnings, and
@@ -131,11 +131,11 @@ const resultsStore = {
       return null;
     }
   },
-  // 'full', 'lite' (without the details) or 'none'
+  // the run, or without the details if it doesn't fit, or nothing
   save(data) {
     try {
       sessionStorage.setItem(RESULTS_STORE, JSON.stringify(data));
-      return 'full';
+      return;
     } catch (e) {
       // too big (or storage blocked): try without the details
     }
@@ -144,10 +144,8 @@ const resultsStore = {
     ]));
     try {
       sessionStorage.setItem(RESULTS_STORE, JSON.stringify({ ...data, results }));
-      return 'lite';
     } catch (e) {
       this.clear();
-      return 'none';
     }
   },
   clear() {
@@ -199,26 +197,10 @@ function createGate() {
   };
 }
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
 function scoreClass(s) {
   if (s === null || s === undefined || s === '') return 'na';
   if (s >= 90) return 'good';
   return s >= 50 ? 'average' : 'poor';
-}
-
-// A link that opens in a new tab.
-function link(text, href) {
-  const a = el('a', '', text);
-  a.href = href;
-  a.target = '_blank';
-  a.rel = 'noopener';
-  return a;
 }
 
 // ExcelJS is a classic script (it sets window.ExcelJS), loaded on the first Download Excel.
@@ -395,7 +377,7 @@ function seoWithoutNoindex(lh) {
   return weights ? Math.round((sum / weights) * 100) : null;
 }
 
-function parseResult(json, lite = false) {
+function parseResult(json, lite) {
   const problem = pageProblem(json.lighthouseResult || {});
   if (problem) {
     return failure({
@@ -764,8 +746,8 @@ const pathOf = (url) => {
 };
 
 // The page name as a button that opens the row's details (or, for a failed row, its error).
-function pageName(text, opener, focusKey, cls = '') {
-  const b = el('button', `row-open ${cls}`.trim(), text);
+function pageName(text, opener, focusKey) {
+  const b = el('button', 'row-open', text);
   b.type = 'button';
   b.dataset.focusKey = focusKey;
   b.setAttribute('aria-haspopup', 'dialog');
@@ -773,11 +755,11 @@ function pageName(text, opener, focusKey, cls = '') {
   return b;
 }
 
-// A click anywhere on a row (but on its links and buttons) does what its page name does.
+// A click anywhere on a row (but on its buttons) does what its page name does.
 function rowClick(tr, opener) {
   tr.classList.add('clickable');
   tr.addEventListener('click', (e) => {
-    if (e.target.closest('a, button')) return;
+    if (e.target.closest('button')) return;
     opener();
   });
 }
@@ -846,7 +828,6 @@ function sortRows(items, sort) {
 
 // A header cell that sorts the table (opts.sort: { key, order }; opts.onSort(key)).
 function sortHeader(th, key, opts) {
-  if (!opts.onSort) return th;
   const on = opts.sort?.key === key && opts.sort.order;
   const page = key === 'page';
   const words = (order) => {
@@ -867,24 +848,18 @@ function sortHeader(th, key, opts) {
   b.title = next ? `Sort ${words(next)}` : 'Back to the list\'s order';
   b.addEventListener('click', () => opts.onSort(key));
   if (on) th.setAttribute('aria-sort', sortAscending(opts.sort) ? 'ascending' : 'descending');
-  th.classList.add('sortable');
   th.append(b);
   return th;
 }
 
 // opts: { opener(r), onError(r), vitals, sort, onSort(key) }
 function drawPairs(tableWrap, rows, opts) {
-  const th = (text, rowSpan, colSpan, cls = '') => {
-    const e = el('th', cls, text);
-    if (rowSpan) e.rowSpan = rowSpan;
-    if (colSpan) e.colSpan = colSpan;
-    return e;
-  };
+  const th = (text, cls = '') => el('th', cls, text);
   // one column per score: the EDS score, with the live score and the change under it
   const top = el('tr');
-  top.append(sortHeader(th('Page', 0, 0, 'page-head'), 'page', opts));
+  top.append(sortHeader(th('Page', 'page-head'), 'page', opts));
   SCORE_KEYS.forEach(([key, name]) => {
-    const h = th('', 0, 0, 'score-head');
+    const h = th('', 'score-head');
     h.append(el('span', 'score-head-name', name), el('span', 'score-head-sub', 'EDS · vs Live'));
     top.append(sortHeader(h, key, opts));
   });
@@ -948,7 +923,6 @@ async function downloadExcel(state) {
 
 // Dialogs: a header (icon, title, summary), a body and a footer with Close and an action.
 // Opened with showModal(): Esc, Close or a click outside closes it, and focus returns.
-const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
 const ICONS = {
   pages: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M7 5h9M7 10h9M7 15h9"/><circle cx="3.5" cy="5" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="15" r="1" fill="currentColor" stroke="none"/></svg>',
   key: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="13.5" r="3.5"/><path d="M9 11l7.5-7.5M14 6l2 2M12 8l1.5 1.5"/></svg>',
@@ -984,16 +958,7 @@ function makeDialog(id, tone = '') {
   close.addEventListener('click', () => dialog.close());
 
   dialog.append(head, content, foot);
-  // Safari doesn't support closedby yet: close on a click on the backdrop.
-  if (!supportsClosedBy) {
-    dialog.addEventListener('click', (ev) => {
-      if (ev.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      const inside = r.top <= ev.clientY && ev.clientY <= r.bottom
-        && r.left <= ev.clientX && ev.clientX <= r.right;
-      if (!inside) dialog.close();
-    });
-  }
+  closeOnBackdrop(dialog);
   document.body.append(dialog);
 
   const fill = ({
@@ -1131,7 +1096,7 @@ const DEVICE_CONTEXT = {
   desktop: 'A desktop screen on a fast, wired connection',
 };
 
-function deviceLabel(s, tag = 'span', cls = 'device') {
+function deviceLabel(s, tag, cls) {
   const e = el(tag, cls);
   const icon = el('span', 'device-icon');
   icon.innerHTML = DEVICE_ICON[s];
@@ -1358,7 +1323,6 @@ function renderResults(container, state, phase) {
       const r = comparison.strategies[active].rows[d.i];
       const idx = (key, list) => list.findIndex(([k]) => k === key);
       return {
-        d,
         r,
         failed: r.status !== 'Success',
         // a score under 90 on the EDS page (SEO without the aem.live noindex check)
@@ -1383,7 +1347,6 @@ function renderResults(container, state, phase) {
         const v = ratingOf(res, k);
         return typeof v === 'number' && v < 90;
       }),
-      worse: false,
       text: url.toLowerCase(),
       value: (key) => {
         if (key === 'page') return pathOf(url);
@@ -1541,7 +1504,6 @@ function renderResults(container, state, phase) {
         device: active,
         // one page, the EDS page, with the live page's scores and the change under each score
         devices: detailDevices(state, (s) => [{
-          label: 'EDS page',
           url: r.eds,
           rec: get(s, r.eds),
           live: liveVs(get(s, r.source), get(s, r.eds), r.source),
@@ -1556,7 +1518,6 @@ function renderResults(container, state, phase) {
       ),
     });
   };
-  const label = state.mode === 'source' ? 'Live page' : 'EDS page';
   const drawListTable = (rows) => {
     drawList(tableWrap, state, active, rows, {
       ...sortOpts,
@@ -1566,7 +1527,7 @@ function renderResults(container, state, phase) {
         openDetails({
           title: pathOf(url),
           device: active,
-          devices: detailDevices(state, (s) => [{ label, url, rec: get(s, url) }]),
+          devices: detailDevices(state, (s) => [{ url, rec: get(s, url) }]),
           failed: failedDetails,
         });
       },
