@@ -44,8 +44,9 @@ const LIVE_FIELDS = [
   'lighthouseVersion', 'requestedUrl', 'finalUrl', 'finalDisplayedUrl', 'mainDocumentUrl',
   'fetchTime', 'runWarnings', 'runtimeError',
   'categories/*/score', 'categories/seo/auditRefs(id,weight)',
+  // not the audits' `details` (free-form: Google can't trim inside it); an error page is still
+  // caught by the `http-status-code` audit's score and the run warnings
   'audits/*/score', 'audits/*/numericValue', 'audits/*/displayValue',
-  'audits/*/details/items(url,statusCode,resourceType)',
 ].map((f) => `lighthouseResult/${f}`).concat('loadingExperience').join(',');
 // Set when Google refuses the field list: the live pages that follow get the full answer.
 let liveFieldsRefused = false;
@@ -496,8 +497,11 @@ async function callPsi(url, strategy, key, signal, gate, wantLite = false) {
     } catch (e) {
       // keep the HTTP status message
     }
-    if (lite && resp.status === 400 && /field|selection|mask/i.test(msg) && !DOC_ERROR.test(msg)) {
-      // Google refused the field list: ask again for the full answer (not a retry of the page)
+    // A 400 that isn't about the page (Lighthouse's errors say "Lighthouse returned error") or the
+    // key is Google refusing the field list (often just "Request contains an invalid argument."):
+    // ask again for the full answer (not a retry of the page)
+    const pageError = /Lighthouse returned error/i.test(msg) || DOC_ERROR.test(msg);
+    if (lite && resp.status === 400 && !pageError && !fatalKind(resp.status, reasons, msg)) {
       liveFieldsRefused = true;
       return callPsi(url, strategy, key, signal, gate);
     }
@@ -577,6 +581,8 @@ function shortReason(rec) {
   if (!rec) return 'Not run';
   const code = rec.pageStatus;
   if (code) return `${code} · ${SHORT_STATUS[code] || (code >= 500 ? 'Server error' : 'Error')}`;
+  // an error page whose status code isn't known (a scores-only live page)
+  if (rec.errorType === 'PAGE_HTTP_ERROR') return 'Error page';
   if (rec.errorType === 'TIMEOUT') return 'Timed out';
   if (rec.errorType === 'NETWORK') return 'Network error';
   if (DOC_ERROR.test(`${rec.errorType} ${rec.error}`)) return 'No web page received';

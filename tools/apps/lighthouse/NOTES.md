@@ -124,14 +124,17 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
 3. **Jobs:** one per unique URL and strategy, ordered URL by URL (a page's Mobile and Desktop run
    together). A live page compared with an EDS page is `lite` (the owner's ask, 21 Dec): its
    request adds Google's `fields` option (`LIVE_FIELDS`: the run facts, the category scores, the
-   SEO `auditRefs`, every audit's `score` / `numericValue` / `displayValue`, the audits' items'
-   `url` / `statusCode` / `resourceType` for the error-page check, and `loadingExperience`), so
+   SEO `auditRefs`, every audit's `score` / `numericValue` / `displayValue`, and
+   `loadingExperience`; not the audits' free-form `details`, which Google can't trim inside), so
    the answer is a few KB instead of up to 1 MB. Google still runs the full test: it takes as
    long and is one request of the quota. `parseResult(json, lite)` keeps no details
    (`scoresOnly: true`; the popup's Live tab shows the scores and says why). EDS pages and live
-   pages scored on their own get the full answer. If Google refuses the field list (a 400 about
-   the field selection), that page is asked again without it and `liveFieldsRefused` sends the
-   rest of the session's live pages in full.
+   pages scored on their own get the full answer. An error page is caught by the
+   `http-status-code` score and the run warnings; without the network requests its code may be
+   unknown (`PAGE_HTTP_ERROR`, "Error page" in the row). If Google refuses the field list (any
+   400 that isn't a Lighthouse page error or a key problem: on 21 Dec the first list, with
+   `audits/*/details/items(…)`, got a 400 for every live page), that page is asked again
+   without it and `liveFieldsRefused` sends the rest of the session's live pages in full.
 4. **Scheduling:** 2 requests in flight, at least 250 ms between request starts, 120 s timeout per
    request. **Each request is sent once** (the owner's decision, Dec 2026: Google's answers are
    slow, and the old automatic retries and 30 s / 60 s retry passes made a run look stuck). No
@@ -471,8 +474,10 @@ storage, they last until the page is reloaded.
     run: "Interrupted", the finished rows. Every other test removes the kept run first;
   - scores-only live pages (a mock that trims its answer like `fields`): live pages of pairs
     sent with `fields`, EDS pages and a live-only CSV list without; the live row's scores,
-    timings and field data, a live 404 still failed, the Live tab's scores and note, Excel;
-    a refused field list: that page asked again in full, the rest in full;
+    timings and field data, a live 404 still failed ("Error page"), a live `NOT_HTML` failed
+    (not taken for a refused list), the Live tab's scores and note, Excel; a refused field
+    list ("Request contains an invalid argument."): that page asked again in full, the rest in
+    full;
   - in a frame (an iframe on a test page): `html.in-frame`, and the form works;
   - 375px wide: no sideways scrolling.
 - **Real run:** with a real key on public made-up or own pages, both strategies; open the Excel
