@@ -80,6 +80,10 @@ address and the EDS address on the same line, **separated by a comma**:
 https://www.example.com/about,https://main--mysite--myorg.aem.live/about
 ```
 
+You can also copy the two columns from Excel, Google Sheets or Numbers (or from a CSV file
+open in one of them) and paste them: the tab between the cells becomes a comma in the box.
+Spaces between two full addresses also count as a separator.
+
 Use the same layout on every line: the layout most lines use counts, and lines in the other
 layout are skipped. A first line without an address (a header row) is ignored.
 
@@ -269,7 +273,7 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 | "Upload a CSV file" | Excel files can't be uploaded: in Excel, choose **File > Save As > CSV (Comma delimited)**. |
 | "EDS address must use .aem.live, not .aem.page" / "must end with .aem.live" / "must be in the form …" | Use the page's aem.live address: `https://<branch>--<repo>--<org>.aem.live/…`. |
 | "Only one address" / "Two addresses, but the other lines have one" | Some lines have one address and others two: score them in separate runs, or complete the pairs. |
-| "Separate the two addresses with a comma" | Two addresses on a line are separated by a space or a tab: put a comma between them. |
+| "Separate the two addresses with a comma" | Two addresses on a line run together without a separator that the tool recognises: put a comma between them. |
 | "A Google API key starts with "AIza"" / "has 39 characters" | The key isn't complete or isn't a Google API key: copy it again from Google Cloud. |
 | A red row, "Page status 404 Not Found" | The page doesn't exist at that address (Lighthouse would only have scored the "not found" page, so the tool shows no scores for it). Check the address and that the page is published on aem.live. |
 | A red row, "Page status 5xx" | The site returned a server error for the page: open it to check it, then run it again later. |

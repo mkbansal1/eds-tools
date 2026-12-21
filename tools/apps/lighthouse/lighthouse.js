@@ -295,14 +295,19 @@ async function parseFile(file) {
 }
 
 // Pasted text: one EDS address per line, or a live and an EDS address on the same line,
-// separated by a comma. The layout most lines use counts; lines in the other layout are skipped.
+// separated by a comma, a tab (cells copied from a spreadsheet) or spaces between two full
+// addresses. The layout most lines use counts; lines in the other layout are skipped.
 // A first line without an address (a copied header row) is ignored.
+const BETWEEN_ADDRESSES = /(https?:\/\/[^\s,]*)\s+(?=https?:\/\/)/gi;
+function cellsOf(line) {
+  return line.replace(BETWEEN_ADDRESSES, '$1,').split(/[,\t]/).map((c) => c.trim());
+}
 function parseText(text) {
   const lines = text.split(/\r?\n/)
     .map((l, i) => ({ line: i + 1, text: l.trim() }))
     .filter((l) => l.text)
     .filter((l, i) => i > 0 || /https?:\/\//i.test(l.text))
-    .map((l) => ({ ...l, cells: l.text.split(',').map((c) => c.trim()) }));
+    .map((l) => ({ ...l, cells: cellsOf(l.text) }));
   const count = (n) => lines.filter((l) => l.cells.length === n).length;
   const mode = count(2) > count(1) ? 'pairs' : 'eds';
   return collect(mode, lines.map(({ line, text: t, cells }) => {
@@ -1686,7 +1691,7 @@ function init(block) {
     body: [
       section(
         'Paste addresses',
-        para('Enter one address per line. To compare, put the live address first and the EDS address second, separated by a comma.'),
+        para('Enter one address per line. To compare, put the live address first and the EDS address second, separated by a comma. Cells copied from a spreadsheet (two columns) work too.'),
         example('Score pages', [
           'https://main--mysite--myorg.aem.live/',
           'https://main--mysite--myorg.aem.live/about',
@@ -2210,6 +2215,23 @@ function init(block) {
     clearInput();
     if (!paste.value.trim()) return;
     show(parseText(paste.value), 'pasted-urls');
+  });
+  // Cells copied from Excel, Google Sheets or Numbers arrive with a tab between the columns: put
+  // a comma there instead, so the box shows the "live,EDS" layout it describes.
+  paste.addEventListener('paste', (e) => {
+    const text = e.clipboardData?.getData('text/plain') || '';
+    if (!text.includes('\t')) return;
+    e.preventDefault();
+    // empty cells are dropped (columns left blank between them, or after), but an empty first
+    // cell is kept: a row without its live address says so
+    const rows = text.replace(/\r\n?/g, '\n').split('\n').map((row) => {
+      const cells = row.split('\t').map((c) => c.trim());
+      const kept = cells.filter(Boolean);
+      return (cells[0] === '' && kept.length ? ['', ...kept] : kept).join(',');
+    });
+    while (rows.length && !rows[rows.length - 1]) rows.pop();
+    paste.setRangeText(rows.join('\n'), paste.selectionStart, paste.selectionEnd, 'end');
+    paste.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
   start.addEventListener('click', async () => {

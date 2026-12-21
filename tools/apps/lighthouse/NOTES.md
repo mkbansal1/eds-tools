@@ -70,7 +70,8 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
    key** aborts a run, clears it and shows step 1) and "Show the Core Web Vitals … in the results
    table" (`lh-settings`, `{ vitals }`, off by default). **Save** refuses an invalid key, stores
    both, and redraws the results. Both are kept in this tab only (the owner's choice).
-1. **Input** (the owner's decision, Dec 2026: pasted text or a CSV file, **commas only**):
+1. **Input** (the owner's decision, Dec 2026: pasted text or a CSV file, **commas only**; on 21
+   Dec the owner asked for spreadsheet cells pasted with tabs to work too):
    - **CSV upload** (`scripts/csv.js`): `.csv` files only (others get a message to save as CSV
      (Comma delimited) from Excel). RFC 4180: quoted fields may hold commas, line breaks and
      doubled quotes; a byte-order mark and blank lines are ignored. The first row names the
@@ -78,7 +79,11 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      is `eds`, `Source URL` is `source` (aliases: `Live URL`, `Source`, `Live`, `EDS`, `AEM URL`,
      `Page URL`, any case). A file saved with semicolons has one column named
      `Source URL;EDS URL`, so it gets the "No address column found" message.
-   - **Pasted text:** split on line breaks, then on commas. One address per line is `eds`, two
+   - **Pasted text:** split on line breaks, then on commas or tabs (`cellsOf`; spaces between two
+     full addresses also become a comma, `BETWEEN_ADDRESSES`). Pasting text with tabs (cells
+     copied from Excel, Sheets or Numbers) puts commas in the box instead (a `paste` handler:
+     empty cells and trailing empty rows dropped, an empty first cell kept so a missing live
+     address is reported; then an `input` event). One address per line is `eds`, two
      (live, EDS) is `pairs`; the layout most lines use wins (a tie is `eds`), and lines in the
      other layout, or with more than two addresses, are skipped with a reason. A first line
      without `http(s)://` (a copied header row) is ignored.
@@ -423,7 +428,8 @@ storage, they last until the page is reloaded.
   audits, `is-crawlable`), a delay, and an HTTP 400 for chosen URLs. Check:
   - pasting: comma pairs (with a space after the comma), a header line, single addresses with
     a blank and an invalid line, mixed layouts (the minority skipped), a space or a tab between
-    two addresses (skipped, with the comma hint);
+    two addresses (read as a pair); spreadsheet cells pasted with tabs (commas in the box, a
+    header row, empty columns);
   - the EDS rule: `.aem.page`, another domain, `http://`, `main--site.aem.live`,
     `main--my--site--org.aem.live` skipped with their reasons; `feature-x--my-site--my-org`
     accepted; pairs with a single address, three addresses, a live address without `https://`,
