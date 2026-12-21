@@ -166,7 +166,10 @@ Excel report adds it. New or low-traffic sites usually have none.
 ## A page's details
 
 Select a row to open its details in a popup (Esc, **Close** or a click outside closes it). For a
-live and EDS pair it opens on the **EDS page**, with the **Live page** on a second tab. When the
+live and EDS pair it opens on the **EDS page**, with the **Live page** on a second tab. The
+Live page tab shows only its scores: to keep the run light, the tool asks Google for just the
+scores of live pages it compares with EDS (**Open in PageSpeed Insights** gives the full
+report). Live pages scored on their own get the full details. When the
 run used both devices, a **Mobile / Desktop** switch at the top shows the other device's report
 without leaving the popup; it keeps the page and the tab you're on. The popup opens on the
 device the results show.
@@ -201,7 +204,7 @@ explained instead of fixed: for example *Page is blocked from indexing* on aem.p
 which ask search engines not to index them. **Open in PageSpeed Insights** opens Google's full
 report for the page.
 
-![A page's details on Desktop for the live page: the Mobile / Desktop switch, the EDS and Live tabs, the category tabs with their issue counts, and an open issue with its explanation, the Edge Delivery Services next step and the files involved (addresses from Lighthouse's own test page)](screenshots/5-details.png)
+![A page's details on Desktop for the EDS page: the Mobile / Desktop switch, the EDS and Live tabs, the category tabs with their issue counts, and an open issue with its explanation, the Edge Delivery Services next step and the files involved (addresses from Lighthouse's own test page)](screenshots/5-details.png)
 
 ## The Excel report
 
@@ -244,6 +247,8 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 - Keep the tab open: a run can't continue after the tab is closed.
 - Scores move a little from run to run (that's Lighthouse); compare averages over several pages
   rather than single numbers.
+- Asking for only the scores of live pages makes the answers smaller, not faster: Google still
+  runs the full test, and each page is still one request of your quota.
 - Each page is requested once: Google's answers are slow, so the tool doesn't retry by itself.
   If a page fails, check it (select its row to see what Google got) and run it again.
 - The tool doesn't find pages: give it the list. (Browsers can't read another site's

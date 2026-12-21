@@ -680,9 +680,13 @@ export function openDetails(row) {
     };
     if (rec.status === 'ok' && !rec.details) {
       // kept after a reload without its details (the run was too big for the tab's storage)
-      body.append(scoreList(), el('p', 'lhx-none', rec.detailsDropped
-        ? 'The scores were kept when the page was reloaded, but not the details: this run is too big to keep them all in the browser tab. Run the page again to see them here, or open it in PageSpeed Insights.'
-        : 'No details for this page.'));
+      let why = 'No details for this page.';
+      if (rec.scoresOnly) {
+        why = 'For live pages the tool asks Google for the scores only, to keep the run light. Open the page in PageSpeed Insights for its full report.';
+      } else if (rec.detailsDropped) {
+        why = 'The scores were kept when the page was reloaded, but not the details: this run is too big to keep them all in the browser tab. Run the page again to see them here, or open it in PageSpeed Insights.';
+      }
+      body.append(scoreList(), el('p', 'lhx-none', why));
     } else if (rec.status !== 'ok') {
       const box = el('div', 'run-error');
       box.append(el('h3', '', 'This page couldn\'t be scored'));

@@ -37,6 +37,18 @@ const TIMEOUT_MS = 120000;
 const AEM_HOST = /^https?:\/\/[^/]+\.(aem|hlx)\.(page|live)(\/|$)/i;
 // Google got no normal web page back from the site.
 const DOC_ERROR = /NOT_HTML|FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST/;
+// A live page compared with its EDS page gets only what the scores, the error-page check, the
+// timings and the Excel report need (Google's `fields` option): a few KB instead of up to 1 MB.
+// Google still runs the full test, so it takes as long; there are no details for its popup tab.
+const LIVE_FIELDS = [
+  'lighthouseVersion', 'requestedUrl', 'finalUrl', 'finalDisplayedUrl', 'mainDocumentUrl',
+  'fetchTime', 'runWarnings', 'runtimeError',
+  'categories/*/score', 'categories/seo/auditRefs(id,weight)',
+  'audits/*/score', 'audits/*/numericValue', 'audits/*/displayValue',
+  'audits/*/details/items(url,statusCode,resourceType)',
+].map((f) => `lighthouseResult/${f}`).concat('loadingExperience').join(',');
+// Set when Google refuses the field list: the live pages that follow get the full answer.
+let liveFieldsRefused = false;
 
 const SRC_ALIASES = ['source url', 'live url', 'source', 'live'];
 const EDS_ALIASES = ['eds url', 'eds', 'aem url'];
@@ -163,9 +175,15 @@ function runTime(iso) {
 }
 
 // one job per unique address and device, address by address
-const jobsFor = (pairs, strategies) => [
-  ...new Set(pairs.flatMap((p) => [p.source, p.eds]).filter(Boolean)),
-].flatMap((url) => strategies.map((strategy) => ({ url, strategy })));
+// `lite`: a live page compared with an EDS page (scores only, see LIVE_FIELDS). Live pages scored
+// on their own, and every EDS page, get the full answer.
+function jobsFor(pairs, strategies) {
+  const eds = new Set(pairs.map((p) => p.eds).filter(Boolean));
+  const lite = new Set(pairs.filter((p) => p.source && p.eds && !eds.has(p.source))
+    .map((p) => p.source));
+  return [...new Set(pairs.flatMap((p) => [p.source, p.eds]).filter(Boolean))]
+    .flatMap((url) => strategies.map((strategy) => ({ url, strategy, lite: lite.has(url) })));
+}
 
 const failure = (fields) => ({ status: 'failed', timestamp: new Date().toISOString(), ...fields });
 
@@ -373,7 +391,7 @@ function seoWithoutNoindex(lh) {
   return weights ? Math.round((sum / weights) * 100) : null;
 }
 
-function parseResult(json) {
+function parseResult(json, lite = false) {
   const problem = pageProblem(json.lighthouseResult || {});
   if (problem) {
     return failure({
@@ -389,7 +407,8 @@ function parseResult(json) {
     scores: {},
     metrics: {},
     displays: {},
-    details: extractDetails(json),
+    details: lite ? null : extractDetails(json),
+    ...(lite ? { scoresOnly: true } : {}),
     seoRating: seoWithoutNoindex(json.lighthouseResult || {}),
     httpStatus: 200,
     timestamp: new Date().toISOString(),
@@ -444,11 +463,13 @@ function fatalKind(httpStatus, reasons, msg) {
   return '';
 }
 
-async function callPsi(url, strategy, key, signal, gate) {
+async function callPsi(url, strategy, key, signal, gate, wantLite = false) {
   await gate.wait();
   if (signal.aborted) return failure({ error: 'Cancelled', errorType: 'CANCELLED' });
+  const lite = wantLite && !liveFieldsRefused;
   const params = new URLSearchParams({ url, strategy, key });
   SCORE_KEYS.forEach(([k]) => params.append('category', k));
+  if (lite) params.set('fields', LIVE_FIELDS);
   const ctrl = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -459,7 +480,7 @@ async function callPsi(url, strategy, key, signal, gate) {
   signal.addEventListener('abort', onAbort, { once: true });
   try {
     const resp = await fetch(`${PSI_ENDPOINT}?${params}`, { signal: ctrl.signal });
-    if (resp.ok) return parseResult(await resp.json());
+    if (resp.ok) return parseResult(await resp.json(), lite);
     let msg = `HTTP ${resp.status}`;
     let type = `HTTP_${resp.status}`;
     let reasons = [];
@@ -474,6 +495,11 @@ async function callPsi(url, strategy, key, signal, gate) {
       ].filter(Boolean);
     } catch (e) {
       // keep the HTTP status message
+    }
+    if (lite && resp.status === 400 && /field|selection|mask/i.test(msg) && !DOC_ERROR.test(msg)) {
+      // Google refused the field list: ask again for the full answer (not a retry of the page)
+      liveFieldsRefused = true;
+      return callPsi(url, strategy, key, signal, gate);
     }
     return failure({
       error: msg,
@@ -503,7 +529,7 @@ async function runAll(jobs, key, controller, results, onResult) {
   const worker = async () => {
     const job = queue.shift();
     if (!job || signal.aborted) return;
-    const rec = await callPsi(job.url, job.strategy, key, signal, gate);
+    const rec = await callPsi(job.url, job.strategy, key, signal, gate, job.lite);
     if (rec.errorType !== 'CANCELLED') {
       results[resultKey(job.strategy, job.url)] = rec;
       if (rec.fatal && !fatal) {

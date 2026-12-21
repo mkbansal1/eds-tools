@@ -122,7 +122,16 @@ the folder, helper modules in a named subfolder (`scripts/`), and the one librar
      its icon the only spinner. An error that stops the run brings the form back (focus on
      **Run analysis**) with the message under it.
 3. **Jobs:** one per unique URL and strategy, ordered URL by URL (a page's Mobile and Desktop run
-   together).
+   together). A live page compared with an EDS page is `lite` (the owner's ask, 21 Dec): its
+   request adds Google's `fields` option (`LIVE_FIELDS`: the run facts, the category scores, the
+   SEO `auditRefs`, every audit's `score` / `numericValue` / `displayValue`, the audits' items'
+   `url` / `statusCode` / `resourceType` for the error-page check, and `loadingExperience`), so
+   the answer is a few KB instead of up to 1 MB. Google still runs the full test: it takes as
+   long and is one request of the quota. `parseResult(json, lite)` keeps no details
+   (`scoresOnly: true`; the popup's Live tab shows the scores and says why). EDS pages and live
+   pages scored on their own get the full answer. If Google refuses the field list (a 400 about
+   the field selection), that page is asked again without it and `liveFieldsRefused` sends the
+   rest of the session's live pages in full.
 4. **Scheduling:** 2 requests in flight, at least 250 ms between request starts, 120 s timeout per
    request. **Each request is sent once** (the owner's decision, Dec 2026: Google's answers are
    slow, and the old automatic retries and 30 s / 60 s retry passes made a run look stuck). No
@@ -460,6 +469,10 @@ storage, they last until the page is reloaded.
     ("run at"), form (list and devices), details and Excel; a run too big for the storage
     (setItem refusing the details): kept without them, the popup says so; a reload during a
     run: "Interrupted", the finished rows. Every other test removes the kept run first;
+  - scores-only live pages (a mock that trims its answer like `fields`): live pages of pairs
+    sent with `fields`, EDS pages and a live-only CSV list without; the live row's scores,
+    timings and field data, a live 404 still failed, the Live tab's scores and note, Excel;
+    a refused field list: that page asked again in full, the rest in full;
   - in a frame (an iframe on a test page): `html.in-frame`, and the form works;
   - 375px wide: no sideways scrolling.
 - **Real run:** with a real key on public made-up or own pages, both strategies; open the Excel
@@ -467,7 +480,7 @@ storage, they last until the page is reloaded.
 - **Screenshots** (`screenshots/`, in the README): the
   mocked API, made-up sites, 1280px wide: `0-setup` (step 1), `1-form` (pairs pasted),
   `2-compare` (the run bar and the pairs results, both devices), `3-scores` (EDS-only results, Mobile), `4-help` (the
-  Adding pages popup), `5-details` (a page's details on Desktop, Live page, an issue open),
+  Adding pages popup), `5-details` (a page's details on Desktop, EDS page, an issue open),
   `6-settings`. Keep each under about
   120 KB.
 
@@ -504,12 +517,14 @@ score in the comparison; Settings' key field without × and Remove key as a link
 analysis** at the bottom right of the form; the form folds into a run bar while it runs (what,
 how far, time left; Edit pages after); a Mobile / Desktop switch in the details popup when both
 ran; no links out of the results table (the ↗ is gone). Then: sorting by column and filters (Below 90, EDS worse than Live, not
-scored, by address); the last run kept in the tab across a reload.
+scored, by address); the last run kept in the tab across a reload. 21 Dec: live pages compared
+with EDS ask Google for the scores only (`fields`); not yet checked against the real API.
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the
    Experience Workspace address above, a run, the Excel download from inside the frame.
-2. **A real run** with a real key, after the changes above.
+2. **A real run** with a real key, after the changes above: also check that Google accepts
+   `LIVE_FIELDS` (the live rows have scores, timings and field data; a live 404 fails).
 3. Optionally add it to the **DA Marketplace** (ask first): Title *Lighthouse Scores*, Category
    *Extension*, Type *App*, Status *Early Access*, Doc Url this folder's README, Try Url the
    Experience Workspace address, Logo `icon.svg`.
