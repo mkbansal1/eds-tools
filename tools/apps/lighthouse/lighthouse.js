@@ -22,6 +22,9 @@
  */
 import readCsv, { toCsv } from './scripts/csv.js';
 import {
+  afterRender, button, focusControl, inner, onEdit, textArea, textField,
+} from './scripts/controls.js';
+import {
   AEM_HOST, closeOnBackdrop, el, extractDetails, link, openDetails,
 } from './scripts/details.js';
 import {
@@ -953,8 +956,7 @@ function makeDialog(id, tone = '') {
 
   const content = el('div', 'lhx-dialog-body');
   const foot = el('div', 'lhx-dialog-foot');
-  const close = el('button', 'lhx-btn', 'Close');
-  close.type = 'button';
+  const close = button('Close', { variant: 'secondary' });
   close.addEventListener('click', () => dialog.close());
 
   dialog.append(head, content, foot);
@@ -1255,8 +1257,7 @@ function renderResults(container, state, phase) {
   const dlError = el('p', 'error');
   dlError.setAttribute('role', 'alert');
   dlError.hidden = true;
-  const dl = el('button', 'primary small', 'Download Excel');
-  dl.type = 'button';
+  const dl = button('Download Excel');
   dl.dataset.focusKey = 'download';
   dl.disabled = running;
   if (running) dl.title = 'Available when the run ends';
@@ -1542,7 +1543,7 @@ function renderResults(container, state, phase) {
   tableWrap.scrollLeft = prevScroll;
   if (focusKey) {
     const target = container.querySelector(`[data-focus-key="${focusKey}"]`);
-    target?.focus();
+    if (target) focusControl(target);
     // typing in the filter box while rows arrive: keep the caret where it was
     if (target === search && caret !== null) search.setSelectionRange(caret, caret);
   }
@@ -1699,26 +1700,36 @@ function init(block) {
     upload,
   );
 
-  const paste = el('textarea');
-  paste.id = 'lh-paste';
-  paste.rows = 4;
-  paste.placeholder = [
-    'https://main--mysite--myorg.aem.live/',
-    'https://main--mysite--myorg.aem.live/about',
-    'To compare: https://www.example.com/about,https://main--mysite--myorg.aem.live/about',
-  ].join('\n');
-  paste.spellcheck = false;
-  // addresses, not prose: keep writing assistants (e.g. Grammarly) out of the box
-  ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly'].forEach((a) => paste.setAttribute(a, 'false'));
+  const paste = textArea({
+    id: 'lh-paste',
+    rows: 4,
+    placeholder: [
+      'https://main--mysite--myorg.aem.live/',
+      'https://main--mysite--myorg.aem.live/about',
+      'To compare: https://www.example.com/about,https://main--mysite--myorg.aem.live/about',
+    ].join('\n'),
+    spellcheck: 'false',
+    // the field's own name (a label can't name a field inside a component)
+    'aria-label': 'Pages',
+    // addresses, not prose: keep writing assistants (e.g. Grammarly) out of the box
+    'data-gramm': 'false',
+    'data-gramm_editor': 'false',
+    'data-enable-grammarly': 'false',
+  });
   ignoreAutofill(paste);
+  // a click on the label focuses the box (also inside a component)
+  pasteLabel.addEventListener('click', (e) => {
+    e.preventDefault();
+    focusControl(paste);
+  });
   // The box grows with the list (CSS field-sizing); where that isn't supported, set its height
   // (after typing, and when the tool fills it).
-  const fitBox = () => {
+  const fitBox = () => afterRender(paste, (box) => {
     if (CSS.supports('field-sizing', 'content')) return;
-    paste.style.height = 'auto';
-    paste.style.height = `${paste.scrollHeight + 2}px`;
-  };
-  paste.addEventListener('input', fitBox);
+    Object.assign(box.style, { height: 'auto' });
+    Object.assign(box.style, { height: `${box.scrollHeight + 4}px` });
+  });
+  onEdit(paste, 'input', fitBox);
   const info = el('p', 'info');
   info.setAttribute('aria-live', 'polite');
   const issues = el('div', 'issues');
@@ -1772,17 +1783,23 @@ function init(block) {
     label.htmlFor = id;
     head.append(label, keyHelpButton());
     const box = el('div', 'key-input');
-    const input = el('input');
-    // A text field shown as dots where the browser can mask one: with no password field on the
-    // page, password managers don't attach to the form (their menus take over Enter and the
-    // arrow keys in the Pages box). Elsewhere it stays a password field.
-    input.type = CSS.supports('-webkit-text-security', 'disc') ? 'text' : 'password';
-    input.className = 'masked';
-    input.id = id;
-    input.spellcheck = false;
-    input.setAttribute('autocapitalize', 'off');
-    input.placeholder = 'Paste your API key';
+    const input = textField({
+      // A text field shown as dots where the browser can mask one: with no password field on the
+      // page, password managers don't attach to the form (their menus take over Enter and the
+      // arrow keys in the Pages box). Elsewhere it stays a password field.
+      type: CSS.supports('-webkit-text-security', 'disc') ? 'text' : 'password',
+      id,
+      spellcheck: 'false',
+      autocapitalize: 'off',
+      placeholder: 'Paste your API key',
+      // the field's own name (a label can't name a field inside a component)
+      'aria-label': 'Google PageSpeed Insights API key',
+    }, `masked${clearable ? ' with-clear' : ''}`);
     ignoreAutofill(input);
+    label.addEventListener('click', (e) => {
+      e.preventDefault();
+      focusControl(input);
+    });
     // as in a password field, the key can be pasted in but not copied out
     ['copy', 'cut'].forEach((ev) => input.addEventListener(ev, (e) => e.preventDefault()));
     const clear = el('button', 'key-clear', '×');
@@ -1792,20 +1809,26 @@ function init(block) {
     const msg = el('p', 'field-msg');
     msg.id = `${id}-msg`;
     msg.setAttribute('aria-live', 'polite');
-    input.setAttribute('aria-describedby', msg.id);
-    const value = () => input.value.trim();
+    // what's wrong with the key, read with the field (an id can't reach into a component: the
+    // element itself is given where the browser allows it; the message is announced either way)
+    afterRender(input, (field) => {
+      if (field === input) field.setAttribute('aria-describedby', msg.id);
+      else if ('ariaDescribedByElements' in field) Object.assign(field, { ariaDescribedByElements: [msg] });
+    });
+    const value = () => (input.value || '').trim();
     const sync = (always = false) => {
       clear.hidden = !clearable || !input.value;
       const problem = value() || always ? checkApiKey(value()) : '';
       msg.textContent = problem;
-      input.setAttribute('aria-invalid', String(Boolean(problem)));
+      // on the component and on its field (it copies the component's attributes when it renders)
+      [input, inner(input)].forEach((f) => f.setAttribute('aria-invalid', String(Boolean(problem))));
       return problem;
     };
-    input.addEventListener('input', () => sync());
+    onEdit(input, 'input', () => sync());
     clear.addEventListener('click', () => {
       input.value = '';
       sync();
-      input.focus();
+      focusControl(input);
     });
     if (clearable) box.append(input, clear);
     else box.append(input);
@@ -1828,8 +1851,7 @@ function init(block) {
   const setupTitle = el('h2', '', 'Set up your API key');
   setupTitle.id = 'lh-setup-title';
   const setupKey = keyField('lh-key');
-  const saveKey = el('button', 'primary', 'Save and continue');
-  saveKey.type = 'button';
+  const saveKey = button('Save and continue');
   const getKey = link('Get an API key', KEY_URL);
   getKey.className = 'sample-link';
   const setupActions = el('div', 'setup-actions');
@@ -1860,8 +1882,7 @@ function init(block) {
     return c;
   });
 
-  const start = el('button', 'primary', 'Run analysis');
-  start.type = 'button';
+  const start = button('Run analysis', { cls: 'run-btn' });
   start.disabled = true;
   const runHint = el('p', 'run-hint');
   settings.append(devicesHead, strat);
@@ -1884,10 +1905,8 @@ function init(block) {
   barSub.setAttribute('role', 'status');
   const barText = el('div', 'run-bar-text');
   barText.append(barTitle, barSub);
-  const cancel = el('button', '', 'Cancel');
-  cancel.type = 'button';
-  const editPages = el('button', 'edit-btn', 'Edit pages');
-  editPages.type = 'button';
+  const cancel = button('Cancel', { variant: 'secondary' });
+  const editPages = button('Edit pages', { variant: 'secondary' });
   const barActions = el('div', 'run-bar-actions');
   barActions.append(cancel, editPages);
   const progress = el('progress', 'run-bar-progress');
@@ -1918,8 +1937,7 @@ function init(block) {
   const vitalsLabel = el('label', 'lhx-check');
   vitalsLabel.htmlFor = vitalsBox.id;
   vitalsLabel.append(vitalsBox, el('span', '', 'Show the Core Web Vitals (LCP, CLS, TBT, FCP, Speed Index) as columns in the results table'));
-  const saveSettings = el('button', 'lhx-btn primary', 'Save');
-  saveSettings.type = 'button';
+  const saveSettings = button('Save');
   settingsDialog.fill({
     title: 'Settings',
     summary: 'Your API key, and what the results table shows.',
@@ -1957,7 +1975,7 @@ function init(block) {
   settingsBtn.addEventListener('click', openSettings);
   saveSettings.addEventListener('click', () => {
     if (settingsKey.sync(true)) {
-      settingsKey.input.focus();
+      focusControl(settingsKey.input);
       return;
     }
     apiKey = settingsKey.value();
@@ -1976,7 +1994,7 @@ function init(block) {
     setupKey.input.value = '';
     setupKey.sync();
     showStep();
-    setupKey.input.focus();
+    focusControl(setupKey.input);
   });
 
   // The list in the form; it becomes the run's list (state) only when a run starts, so editing
@@ -1999,14 +2017,14 @@ function init(block) {
 
   const saveSetup = () => {
     if (setupKey.sync(true)) {
-      setupKey.input.focus();
+      focusControl(setupKey.input);
       return;
     }
     apiKey = setupKey.value();
     session.set(apiKey);
     showStep();
     updateRun();
-    paste.focus();
+    focusControl(paste);
   };
   saveKey.addEventListener('click', saveSetup);
   setupKey.input.addEventListener('keydown', (e) => {
@@ -2020,7 +2038,7 @@ function init(block) {
   };
   editPages.addEventListener('click', () => {
     showForm(true);
-    paste.focus();
+    focusControl(paste);
   });
   // "7 pages on Mobile & Desktop", "5 page pairs on Mobile"
   const runSubject = () => {
@@ -2099,7 +2117,7 @@ function init(block) {
     drawBar('running', 0, jobs.length, 0);
     showForm(false);
     // Run analysis is now hidden: keep the keyboard focus on the bar
-    cancel.focus({ preventScroll: true });
+    focusControl(cancel, { preventScroll: true });
     status.textContent = '';
     state.results = {};
     phase = 'running';
@@ -2128,12 +2146,12 @@ function init(block) {
       saveTimer = 0;
       resultsStore.clear();
       renderRunError(output, fatal);
-      if (hadFocus) start.focus({ preventScroll: true });
+      if (hadFocus) focusControl(start, { preventScroll: true });
       return;
     }
     phase = controller.signal.aborted ? 'cancelled' : 'done';
     drawBar(phase, Object.keys(state.results).length, jobs.length, run.ms);
-    if (hadFocus) editPages.focus({ preventScroll: true });
+    if (hadFocus) focusControl(editPages, { preventScroll: true });
     renderResults(output, state, phase);
     saveNow();
   };
@@ -2185,7 +2203,7 @@ function init(block) {
     }
   });
 
-  paste.addEventListener('input', () => {
+  onEdit(paste, 'input', () => {
     file.value = '';
     clearInput();
     if (!paste.value.trim()) {
@@ -2211,8 +2229,10 @@ function init(block) {
       return (cells[0] === '' && kept.length ? ['', ...kept] : kept).join(',');
     });
     while (rows.length && !rows[rows.length - 1]) rows.pop();
-    paste.setRangeText(rows.join('\n'), paste.selectionStart, paste.selectionEnd, 'end');
-    paste.dispatchEvent(new Event('input', { bubbles: true }));
+    // into the box itself (inside the component), which then tells the component
+    const box = inner(paste);
+    box.setRangeText(rows.join('\n'), box.selectionStart, box.selectionEnd, 'end');
+    box.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
   start.addEventListener('click', async () => {
