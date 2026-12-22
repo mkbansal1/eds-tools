@@ -561,6 +561,24 @@ storage, they last until the page is reloaded.
   - screenshots with the mocked API and made-up sites, 1280px wide: `2-compare` (the run bar and
     the pairs results, both devices) and `5-details` (a pair's details on Desktop: the EDS scores
     with the live score and change).
+- **The video** (`screenshots/lighthouse-scores.mp4`, 1:02, 1280×720, H.264 and AAC, about
+  2.2 MB; 22 Dec 2026, the owner's ask: "a 1 min video, with audio, explaining the tool"):
+  linked from the README through `video-poster.jpg` (a results frame with a play button) to the
+  file on `main--eds-tools--mkbansal1.aem.live`, as GitHub doesn't play a video stored in the
+  repository; the README has its transcript.
+  - Seven scenes, each with a caption and a spoken part: what the tool does, the API key, the
+    pages, the devices and Run, the results (sort and filter), a page's details, Excel.
+  - **The voice:** Piper (offline text-to-speech), voice `en_US-ljspeech-high`, trained on the
+    LJ Speech dataset, which is **public domain**. Don't swap in a voice whose dataset is
+    licensed non-commercial (e.g. `hfc_female`) or restricted (`lessac`).
+  - **The picture:** a real run on the local preview, recorded with Playwright (`recordVideo`),
+    with the PageSpeed API mocked and made-up sites only. For the video only: the page at 125%
+    (`main.app { zoom: 1.25 }`), a drawn pointer and the caption (popovers, above the popups).
+    Each scene waits for its spoken part's start, so the voice and the picture stay in step.
+  - **Put together** with ffmpeg: the spoken parts placed at their scenes' starts, levelled
+    (`loudnorm`), and the recording, trimmed of the page load.
+  - The scripts aren't in the repository (like the tests). Remake the video when a step, a
+    button or the results look changes, and update the transcript with it.
 
 ## 9. Known limitations
 
@@ -600,7 +618,7 @@ with EDS ask Google for the scores only (`fields`; the owner checked the field l
 browser); a pair's details show only the EDS page, with the live score and change under each
 score. 22 Dec: Experience Workspace's fields and buttons (as in OpTel Insights), bold at 700,
 and the popups' backdrop as in OpTel Insights. Then: the README cut to the point, with a
-5-step infographic for How to use it.
+5-step infographic for How to use it. Then a 1-minute narrated video, with a transcript.
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the
