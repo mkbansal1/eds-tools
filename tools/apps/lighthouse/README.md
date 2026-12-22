@@ -15,6 +15,14 @@ You need a **list of pages** and a free **Google PageSpeed Insights API key**
 
 ## How to use it
 
+[![Lighthouse Scores in 1 minute: a narrated walkthrough (1:02)](screenshots/video-poster.jpg)](https://main--eds-tools--mkbansal1.aem.live/tools/apps/lighthouse/screenshots/lighthouse-scores.mp4)
+
+<details>
+<summary>Transcript</summary>
+
+Lighthouse Scores runs Google Lighthouse on a whole list of pages, on mobile and desktop, and compares your live site with its Edge Delivery Services version. First, paste your free PageSpeed Insights API key. It stays in this browser tab, and is sent only to Google. Then add your pages. One address per line, or a live and an EDS address on the same line, to compare them. You can also upload a CSV file. Pick mobile, desktop, or both, and select Run analysis. Each row appears as soon as its pages are scored. Each cell shows the EDS score, with the live score and the change below it. Green is better, red is worse. Sort and filter to find the pages that need work. Select a row to see what to fix, with next steps for Edge Delivery Services. When the run ends, download the Excel report to share the results. That's Lighthouse Scores.
+</details>
+
 ![Lighthouse Scores in 5 steps. 1, Add your API key: a free Google PageSpeed Insights key, asked once per tab, changed in Settings (Save and continue). 2, Add the pages: one address per line, or live,EDS on a line to compare, or upload a CSV. 3, Pick the devices: Mobile, Desktop or both; both doubles the requests and the time. 4, Run analysis: about 13 seconds per page and device, two at a time; rows appear as they finish (Cancel stops). 5, Read and share: sort and filter, select a row for what to fix, Download Excel. Tips: keep the tab open while it runs (30 pages on both devices take about 8 minutes); EDS pages use their aem.live address and every page must be public; the last run comes back after a reload, and Edit pages starts the next.](screenshots/how-to-use.png)
 
 ## Your list
