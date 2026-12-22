@@ -551,12 +551,16 @@ storage, they last until the page is reloaded.
   pages and Run analysis as before; a disabled Run ignores clicks; the popups' Close and Save; and
   every test above again. **Without the components** (their file made to fail): plain controls
   of the same look, a full run, Settings, no errors.
-- **Screenshots** (`screenshots/`, in the README): the
-  mocked API, made-up sites, 1280px wide: `0-setup` (step 1), `1-form` (pairs pasted),
-  `2-compare` (the run bar and the pairs results, both devices), `3-scores` (EDS-only results, Mobile), `4-help` (the
-  Adding pages popup), `5-details` (a pair's details on Desktop: the EDS scores with the live score and change),
-  `6-settings`. Keep each under about
+- **The README's images** (`screenshots/`): a short guide (22 Dec 2026, the owner: "keep it to
+  the point"), with an infographic in place of the long step list. Keep each image under about
   120 KB.
+  - `how-to-use` (the 5 steps and 3 tips): an HTML page in the tool's look (Adobe Clean from
+    the shared styles, the Spectrum 2 colours, drawn copies of the tool's buttons and fields),
+    1000px wide, saved at 1.5x (1500px) with Playwright. Redraw it when a step's wording,
+    buttons or timing changes, and keep its alt text (the steps in words) in step;
+  - screenshots with the mocked API and made-up sites, 1280px wide: `2-compare` (the run bar and
+    the pairs results, both devices) and `5-details` (a pair's details on Desktop: the EDS scores
+    with the live score and change).
 
 ## 9. Known limitations
 
@@ -595,7 +599,8 @@ scored, by address); the last run kept in the tab across a reload. 21 Dec: live 
 with EDS ask Google for the scores only (`fields`; the owner checked the field list in the
 browser); a pair's details show only the EDS page, with the live score and change under each
 score. 22 Dec: Experience Workspace's fields and buttons (as in OpTel Insights), bold at 700,
-and the popups' backdrop as in OpTel Insights.
+and the popups' backdrop as in OpTel Insights. Then: the README cut to the point, with a
+5-step infographic for How to use it.
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the
