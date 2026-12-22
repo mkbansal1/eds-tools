@@ -49,6 +49,8 @@ tools/apps/lighthouse/
     details.js           a page's details: condenses Lighthouse's answer, the EDS next steps,
                          the details popup
     excel.js             the Excel report (Dashboard, Results, Detailed Metrics, Comparison)
+    controls.js          the form's fields and buttons: Experience Workspace's components, or
+                         plain ones of the same look
   vendor/
     exceljs.min.js       ExcelJS 4.4.0 (MIT): writes the report
 ```
@@ -353,6 +355,11 @@ storage, they last until the page is reloaded.
 - **Experience Workspace's shared styles** (`https://da.live/nx2/styles/styles.css`, linked
   first): Adobe Clean and the Spectrum 2 tokens (`--s2-*`). Our CSS comes after and sets
   `color-scheme: light`. Light only, as Experience Workspace is.
+- **Same family as OpTel Insights** (compared on 22 Dec 2026): the same shared styles, font,
+  colours, score tones and popups. Bold is 700 (the shared styles load only regular and bold,
+  so 800 showed as 700). The popups' backdrop is 40% black, without a blur. Lighthouse stays one
+  step smaller (14px body text, a 24px heading) for its dense results table, the owner's earlier
+  choice.
 - **Thin and compact** (Dec 2026, the owner's choice): a 24px heading and a one-line intro, the
   **Settings** pill on the right of the heading; step 1 is a card (max 600px) with the key; then
   the form is one card in **one column** (the owner's choice, Dec 2026):
@@ -379,10 +386,36 @@ storage, they last until the page is reloaded.
   tiles 22px numbers; table rows 13px; the single-list table shows the path and host (no
   link out) and the scores, or the reason across them.
   Body text 14px, small text 12px. Writing assistants (Grammarly) are switched off on the box.
-- **Form fields are plain HTML** styled like Experience Workspace's components (8px radius; pill
-  buttons, accent `--s2-blue-900`). The nx2 components have no file upload or checkbox, and plain
-  fields keep the form working if da.live's scripts can't load. The file input sits, visually
-  hidden but focusable, inside the **Upload** label.
+- **Experience Workspace's fields and buttons** (22 Dec 2026, the owner's choice, as in OpTel
+  Insights and the other aem-apps): `scripts/controls.js` loads its components
+  (`https://da.live/nx2/public/sl/components.js`, up to 6 s) before the tool is built, and makes:
+  - `sl-input` for the API key (step 1 and Settings), `sl-textarea` for the Pages box;
+  - `sl-button` for Save and continue, Run analysis, Cancel, Edit pages, Download Excel, and the
+    popups' Close and Save: accent (blue) for the main action, `primary outline` for the others.
+  If they can't load (blocked, offline, too slow), the same controls are plain HTML in the same
+  look (`.lhx-btn`, the field rules in the CSS), so the tool always works. As in OpTel Insights,
+  the rest stays plain HTML: the checkboxes, the file upload (visually hidden but focusable,
+  inside the **Upload CSV** label), the table's buttons, filters, search and switches, and links
+  shown as buttons (`a.lhx-btn`, in the sl-button look).
+  What the components need, all in `controls.js`:
+  - **Inside them:** a field or button lives in the component's shadow root, so the page's CSS
+    can't style it, a label can't name it, and an id can't reach into it. So each field gets an
+    `aria-label`, a label click focuses it (`focusControl`), and the key's message is linked with
+    `ariaDescribedByElements` where the browser allows (it's announced in any case).
+  - **Their attributes:** a component copies its own attributes to its field when it renders, so
+    they're set when it's made (`textField(attrs)`, `textArea(attrs)`). `aria-invalid` is set on
+    both.
+  - **Extra styles** (`addExtra`, a stylesheet added to each shadow root): the key as dots, the
+    red border, room for the ×, and the Pages box at a 20px line height, 4 to 12 lines
+    (`field-sizing: content`). The component's own textarea is a fixed 64px box with a 28px line
+    height. Each selector is one step more specific than the component's.
+  - **Events:** a component sends `input` and `change` twice (the field's own, and its copy):
+    `onEdit` hears the copy only. A paste is written into the field inside (`inner()`), which then
+    tells the component.
+  - **Buttons:** `focus()` on a component does nothing, so `focusControl()` focuses what it holds
+    after it renders. A disabled `sl-button` still lets a click through to itself, so `button()`
+    stops its listeners while disabled. `hidden` needs `sl-button[hidden] { display: none; }`,
+    and Run analysis's 160px is set on `::part(base)`.
 - **No password field on the page** (Dec 2026, after Enter and the arrow keys stopped working in
   the Pages box in the owner's Chrome): password managers treat the field before a password
   field as a "username" field and attach a menu to it, which takes over Enter and the arrow keys.
@@ -511,6 +544,13 @@ storage, they last until the page is reloaded.
   - 375px wide: no sideways scrolling.
 - **Real run:** with a real key on public made-up or own pages, both strategies; open the Excel
   report and check its sheets.
+- **Experience Workspace's components** (22 Dec): the components load and the controls are
+  theirs; their look (32px, 2px border, 14px; pill buttons); label clicks focus the fields; Enter
+  saves the key; a wrong key's red border, message and `aria-invalid`; copy blocked in the key;
+  the Pages box grows from 4 to 12 lines, then scrolls; the focus moves to the box, Cancel, Edit
+  pages and Run analysis as before; a disabled Run ignores clicks; the popups' Close and Save; and
+  every test above again. **Without the components** (their file made to fail): plain controls
+  of the same look, a full run, Settings, no errors.
 - **Screenshots** (`screenshots/`, in the README): the
   mocked API, made-up sites, 1280px wide: `0-setup` (step 1), `1-form` (pairs pasted),
   `2-compare` (the run bar and the pairs results, both devices), `3-scores` (EDS-only results, Mobile), `4-help` (the
@@ -554,11 +594,13 @@ ran; no links out of the results table (the ↗ is gone). Then: sorting by colum
 scored, by address); the last run kept in the tab across a reload. 21 Dec: live pages compared
 with EDS ask Google for the scores only (`fields`; the owner checked the field list in the
 browser); a pair's details show only the EDS page, with the live score and change under each
-score.
+score. 22 Dec: Experience Workspace's fields and buttons (as in OpTel Insights), bold at 700,
+and the popups' backdrop as in OpTel Insights.
 
 Open, in order:
 1. **Test inside Experience Workspace** (needs the owner's sign-in): the app at the
-   Experience Workspace address above, a run, the Excel download from inside the frame.
+   Experience Workspace address above, a run, the Excel download from inside the frame, and the
+   fields and buttons (Experience Workspace's components) in Chrome, Safari and Firefox.
 2. **A real run** with a real key, after the changes above: also check that Google accepts
    `LIVE_FIELDS` (the live rows have scores and field data; a live 404 fails).
 3. Optionally add it to the **DA Marketplace** (ask first): Title *Lighthouse Scores*, Category

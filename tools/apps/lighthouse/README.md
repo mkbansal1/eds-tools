@@ -256,6 +256,9 @@ The file is named after your list: `<file name>_lighthouse_results.xlsx`.
 ## Good to know
 
 - Keep the tab open: a run can't continue after the tab is closed.
+- The form uses Experience Workspace's own fields and buttons, so it shows once they have
+  loaded (a moment; a few seconds at most on a slow connection). If they can't load, the tool
+  shows plain fields that work the same.
 - Scores move a little from run to run (that's Lighthouse); compare averages over several pages
   rather than single numbers.
 - In a live and EDS comparison, the tool asks Google for only the live pages' scores (and their

@@ -18,6 +18,7 @@
  * PageSpeed Insights answer (Lighthouse 12 or 13) into what the details popup shows; openDetails()
  * opens the panel for a row.
  */
+import { button } from './controls.js';
 
 const CATEGORIES = [
   ['performance', 'Performance'],
@@ -748,8 +749,7 @@ export function openDetails(row) {
     panel.append(body);
 
     const foot = el('div', 'lhx-dialog-foot');
-    const close = el('button', 'lhx-btn', 'Close');
-    close.type = 'button';
+    const close = button('Close', { variant: 'secondary' });
     close.addEventListener('click', () => panel.close());
     const psi = link('Open in PageSpeed Insights', `https://pagespeed.web.dev/analysis?url=${encodeURIComponent(page.url)}&form_factor=${device.key}`);
     psi.className = 'lhx-btn primary';

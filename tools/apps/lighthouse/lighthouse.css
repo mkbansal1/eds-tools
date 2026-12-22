@@ -164,7 +164,7 @@ a { color: var(--s2-blue-900); }
   background: var(--good-bg);
   color: var(--good-ink);
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .lhx .run-bar[data-stage="done"] .run-bar-icon::before { content: "✓"; }
@@ -261,39 +261,54 @@ a { color: var(--s2-blue-900); }
   outline-offset: 2px;
 }
 
+/* The form's controls: Experience Workspace's components (sl-input, sl-textarea, sl-button), in
+   their own look and height, with what they don't cover added by scripts/controls.js; or plain
+   controls of the same look when the components can't load (below). */
+sl-input,
+sl-textarea { display: block; }
+
+sl-button {
+  display: inline-block;
+  flex: none;
+}
+
+sl-button[hidden] { display: none; }
+
+/* plain fields */
 .lhx textarea,
-.lhx .key-input input {
+.lhx .key-input input,
+.lhx-dialog .key-input input {
   box-sizing: border-box;
   width: 100%;
-  border: 1px solid var(--s2-gray-300);
+  border: 2px solid var(--s2-gray-200);
   border-radius: 8px;
   background: var(--s2-gray-50);
   color: var(--s2-gray-1000);
-  font: 13px/18px var(--font);
+  font: 14px/20px var(--font);
 }
 
 /* the Pages box: 4 lines to start, grows with the list up to 12 lines, then scrolls */
 .lhx textarea {
-  min-height: 86px;
-  max-height: 230px;
-  padding: 6px 10px;
+  min-height: 96px;
+  max-height: 256px;
+  padding: 6px 12px;
   field-sizing: content;
   resize: vertical;
 }
 
 /* the key, with its clear (×) button inside the field */
-.lhx .key-input { position: relative; }
+.lhx .key-input,
+.lhx-dialog .key-input { position: relative; }
 
-.lhx .key-input input {
-  height: 30px;
-  padding: 0 34px 0 10px;
+.lhx .key-input input,
+.lhx-dialog .key-input input {
+  height: 32px;
+  padding: 0 34px 0 12px;
 }
 
 /* the key as dots (a text field, so password managers leave the form alone) */
-.lhx .key-input .masked { -webkit-text-security: disc; }
-
-.lhx textarea:hover,
-.lhx .key-input input:hover { border-color: var(--s2-gray-400); }
+.lhx .key-input .masked,
+.lhx-dialog .key-input .masked { -webkit-text-security: disc; }
 
 .lhx fieldset {
   display: flex;
@@ -373,8 +388,8 @@ a { color: var(--s2-blue-900); }
 
 .lhx .error[hidden] { display: none; }
 
-/* buttons: Spectrum 2 secondary by default; accent (primary), quiet and small */
-.lhx button {
+/* the other buttons (the table's, the filters, the switches): Spectrum 2 secondary, small */
+.lhx button:where(:not(.lhx-btn)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -392,33 +407,17 @@ a { color: var(--s2-blue-900); }
 
 .lhx button[hidden] { display: none; }
 
-.lhx button:disabled {
+.lhx button:where(:not(.lhx-btn)):disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.lhx button:focus-visible {
+.lhx button:where(:not(.lhx-btn)):focus-visible {
   outline: 2px solid var(--s2-blue-900);
   outline-offset: 2px;
 }
 
-.lhx button:hover:not(:disabled) { background: var(--s2-gray-200); }
-
-.lhx button.primary {
-  background: var(--s2-blue-900);
-  color: #fff;
-}
-
-.lhx button.primary:hover:not(:disabled) { background: var(--s2-blue-1000); }
-
-.lhx button.small {
-  min-height: 24px;
-  padding: 2px 10px;
-  border-radius: 12px;
-  font-size: 12px;
-}
-
-.lhx button.quiet { background: transparent; }
+.lhx button:where(:not(.lhx-btn)):hover:not(:disabled) { background: var(--s2-gray-200); }
 
 /* the (i) next to a label */
 .lhx button.info-btn {
@@ -441,8 +440,8 @@ a { color: var(--s2-blue-900); }
 /* the × inside the key field: shown when there is a key */
 .lhx button.key-clear {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: 4px;
+  right: 4px;
   width: 24px;
   min-height: 0;
   height: 24px;
@@ -459,7 +458,8 @@ a { color: var(--s2-blue-900); }
 }
 
 /* Run analysis keeps a comfortable width */
-.lhx .run-line > .primary { min-width: 160px; }
+.lhx sl-button.run-btn::part(base),
+.lhx button.run-btn { min-width: 160px; }
 
 /* a thin progress line */
 .lhx progress {
@@ -513,7 +513,7 @@ a { color: var(--s2-blue-900); }
 .lhx .results-title {
   margin: 0;
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 24px;
 }
 
@@ -595,7 +595,7 @@ a { color: var(--s2-blue-900); }
   background: var(--device-bg);
   color: var(--device-ink);
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 20px;
 }
 
@@ -640,7 +640,7 @@ a { color: var(--s2-blue-900); }
 .lhx .tile-value,
 .lhx .tile-pair {
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 28px;
   font-variant-numeric: tabular-nums;
 }
@@ -823,8 +823,7 @@ a { color: var(--s2-blue-900); }
 .lhx-dialog[open] { display: flex; }
 
 .lhx-dialog::backdrop {
-  background: rgb(15 18 25 / 45%);
-  backdrop-filter: blur(2px);
+  background: rgb(0 0 0 / 40%);
 }
 
 .lhx-dialog-head {
@@ -855,7 +854,7 @@ a { color: var(--s2-blue-900); }
 .lhx-dialog h2 {
   margin: 0;
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 26px;
 }
 
@@ -898,7 +897,7 @@ a { color: var(--s2-blue-900); }
   margin: 0;
   color: var(--s2-gray-900);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 16px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -999,7 +998,7 @@ a { color: var(--s2-blue-900); }
   color: var(--s2-blue-900);
   content: counter(step);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 /* a highlighted box with checked points */
@@ -1045,30 +1044,46 @@ a { color: var(--s2-blue-900); }
   background: var(--s2-gray-25);
 }
 
+/* links shown as buttons, and the plain stand-ins for sl-button: its look (accent, and
+   secondary outlined) */
 .lhx-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: 32px;
   box-sizing: border-box;
-  padding: 5px 16px;
-  border: 0;
+  padding: 5px 14px;
+  border: 2px solid var(--s2-gray-800);
   border-radius: 16px;
-  background: var(--s2-gray-100);
+  background: transparent;
   color: var(--s2-gray-800);
-  font: 700 14px/20px var(--font);
+  font: 700 14px/18px var(--font);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
 }
 
-.lhx-btn:hover { background: var(--s2-gray-200); }
+.lhx-btn:hover {
+  border-color: var(--s2-gray-600);
+  color: var(--s2-gray-600);
+}
 
 .lhx-btn.primary {
+  border-color: var(--s2-blue-900);
   background: var(--s2-blue-900);
   color: #fff;
 }
 
-.lhx-btn.primary:hover { background: var(--s2-blue-1000); }
+.lhx-btn.primary:hover {
+  border-color: var(--s2-blue-1000);
+  background: var(--s2-blue-1000);
+  color: #fff;
+}
+
+.lhx-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 
 .lhx-dialog-x:focus-visible,
 .lhx-btn:focus-visible {
@@ -1451,8 +1466,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 }
 
 .lhx-panel::backdrop {
-  background: rgb(15 18 25 / 45%);
-  backdrop-filter: blur(2px);
+  background: rgb(0 0 0 / 40%);
 }
 
 .lhx-panel-head {
@@ -1472,7 +1486,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 .lhx-panel h2 {
   margin: 0;
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 24px;
   overflow-wrap: anywhere;
 }
@@ -1564,7 +1578,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 
 .lhx-panel-scores .num {
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 28px;
 }
 
@@ -1678,7 +1692,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   margin: 0;
   color: var(--s2-gray-900);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 16px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1964,7 +1978,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   margin: 0;
   color: var(--s2-gray-700);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 16px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -2079,7 +2093,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 .lhx .setup .step {
   color: var(--s2-blue-900);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 16px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -2088,7 +2102,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 .lhx .setup h2 {
   margin: 0;
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 26px;
 }
 
@@ -2170,21 +2184,6 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M9 1a8 8 0 1 0 0 16A8 8 0 0 0 9 1Zm1 12H8V8h2v5Zm-1-6.3a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-.lhx-dialog .key-input { position: relative; }
-
-.lhx-dialog .key-field .key-input input {
-  box-sizing: border-box;
-  width: 100%;
-  height: 32px;
-  padding: 0 34px 0 10px;
-  border: 1px solid var(--s2-gray-300);
-  border-radius: 8px;
-  background: var(--s2-gray-50);
-  color: var(--s2-gray-1000);
-  font: 13px/18px var(--font);
-}
-
-.lhx-dialog .key-field .key-input .masked { -webkit-text-security: disc; }
 .lhx-dialog .key-field .key-input input[aria-invalid="true"] { border-color: var(--bad); }
 
 .lhx-dialog .key-clear {
@@ -2248,7 +2247,7 @@ html:has(.lhx-dialog[open]) { overflow: hidden; }
 
 .lhx-dialog .link-btn:hover { color: var(--s2-blue-1000); }
 
-.lhx-dialog .key-field .no-clear input { padding-right: 10px; }
+.lhx-dialog .key-field .no-clear input { padding-right: 12px; }
 
 .lhx-check {
   display: flex;
